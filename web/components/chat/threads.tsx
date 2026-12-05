@@ -1,0 +1,99 @@
+"use client"
+
+import { MessageSquareIcon } from "lucide-react"
+import { cn } from "@/lib/utils"
+import {
+  useHasThreads,
+  useIsThreadActive,
+  useThreadSearchQuery,
+  useThreadTitle,
+  useThreadsActions,
+  useVisibleThreadGroups,
+} from "@/zustand/stores/threads-store"
+import { useUIActions } from "@/zustand/stores/ui-store"
+import { ThreadMenu } from "./thread-menu"
+
+// Chat history list grouped by day
+export function Threads({ className }: { className?: string }) {
+  const hasThreads = useHasThreads()
+  const visible = useVisibleThreadGroups()
+  const query = useThreadSearchQuery()
+
+  if (!hasThreads) {
+    return <ThreadsEmpty className={className} />
+  }
+
+  if (visible.length === 0) {
+    return (
+      <p className={cn("px-2 py-6 text-center text-xs text-muted-foreground", className)}>
+        No chats match “{query.trim()}”.
+      </p>
+    )
+  }
+
+  return (
+    <nav aria-label="Chats" className={cn("flex flex-col gap-px", className)}>
+      {visible.map((group, index) => (
+        <div key={group.label} className="flex flex-col gap-px">
+          <p
+            className={cn(
+              "flex h-8 items-center px-2 text-xs font-medium text-muted-foreground",
+              index > 0 && "mt-2"
+            )}
+          >
+            {group.label}
+          </p>
+          {group.threads.map((thread) => (
+            <ThreadItem key={thread.id} id={thread.id} />
+          ))}
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+function ThreadItem({ id }: { id: string }) {
+  const title = useThreadTitle(id)
+  const active = useIsThreadActive(id)
+  const { threadSelected } = useThreadsActions()
+  const { sheetClosed } = useUIActions()
+
+  return (
+    <div
+      data-active={active || undefined}
+      className="group/thread flex h-8 items-center gap-2 rounded-md pr-0.5 text-[13.5px] text-muted-foreground transition-colors hover:bg-muted data-active:bg-muted data-active:font-medium data-active:text-foreground"
+    >
+      <button
+        type="button"
+        onClick={() => {
+          threadSelected(id)
+          sheetClosed()
+        }}
+        aria-current={active ? "page" : undefined}
+        className="h-full min-w-0 flex-1 truncate rounded-md pl-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {title}
+      </button>
+      <ThreadMenu threadId={id} />
+    </div>
+  )
+}
+
+function ThreadsEmpty({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-1 flex-col items-center justify-center gap-1 px-4 text-center",
+        className
+      )}
+    >
+      <span className="mb-2 flex size-10 items-center justify-center rounded-md border border-dashed border-input text-muted-foreground">
+        <MessageSquareIcon className="size-4" strokeWidth={1.75} />
+      </span>
+      <p className="text-[13.5px] font-medium">No chats yet</p>
+      <p className="text-xs leading-normal text-muted-foreground">
+        Your conversations will be listed here, grouped by day.
+      </p>
+    </div>
+  )
+}

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyBot system overview</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #f7f7f7;
+      --color-ink:    #111111;
+      --color-muted:  #5c5c5c;
+      --color-soft:   #6b6b6b;
+      --color-accent: #7c3aed;
+      --color-rule:   rgba(17,17,17,0.12);
+      --font-sans:    'Geist', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:    'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1280px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 0.75rem;
+    }
+    .intro { max-width: 72ch; font-size: 0.9rem; line-height: 1.55; color: var(--color-muted); margin-bottom: 1.5rem; }
+    .intro code, .notes code { font-family: var(--font-mono); font-size: 0.82em; color: var(--color-ink); }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    .notes { max-width: 80ch; margin-top: 1.25rem; font-size: 0.85rem; line-height: 1.55; color: var(--color-muted); }
+    .notes li { margin-left: 1.1rem; margin-bottom: 0.25rem; }
+    footer { margin-top: 2rem; padding-top: 0.75rem; border-top: 1px solid var(--color-rule); font-family: var(--font-mono); font-size: 0.7rem; color: var(--color-muted); }
+    footer a { color: var(--color-muted); }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · 01 of 09</p>
+    <h1>StudyBot system overview</h1>
+    <p class="intro">One Next.js app serves the UI and the API. It streams chat from OpenRouter, keeps all app data and vectors in one Postgres database, and hands slow work (file parsing, conversion, export, AI scans) to background workers. Files go straight from the browser to R2 with a presigned URL.</p>
+    <div class="diagram-container">
+      <svg viewBox="0 40 1280 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="system-overview-title system-overview-desc">
+        <title id="system-overview-title">StudyBot system overview</title>
+        <desc id="system-overview-desc">System overview of StudyBot: the student&#x27;s browser talks to a Next.js app, which calls OpenRouter, Tavily and Stripe, stores data in Postgres with pgvector, and queues background jobs that use R2, OpenRouter and an AI detector API.</desc>
+        <defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c5c5c"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#7c3aed"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2563eb"/></marker>
+<marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#5c5c5c" stroke-width="1.2"/></marker>
+</defs>
+        <rect x="0" y="40" width="1280" height="680" fill="#f7f7f7"/>
+<rect x="32" y="88" width="1216" height="112" rx="8" fill="rgba(17,17,17,0.02)" stroke="rgba(17,17,17,0.1)" stroke-width="0.8"/>
+<rect x="44" y="92" width="100" height="12" rx="2" fill="#f7f7f7"/>
+<text x="94" y="101" fill="#6b6b6b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">THIRD-PARTY APIS</text>
+<rect x="544" y="488" width="512" height="112" rx="8" fill="rgba(17,17,17,0.02)" stroke="rgba(17,17,17,0.1)" stroke-width="0.8"/>
+<rect x="556" y="492" width="72" height="12" rx="2" fill="#f7f7f7"/>
+<text x="592" y="501" fill="#6b6b6b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">OUR STORAGE</text>
+<path d="M 208,328 H 288" fill="none" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 512,304 H 592 Q 600,304 600,296 V 184" fill="none" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<path d="M 512,328 H 880" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 376,280 V 184" fill="none" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 288,304 H 240 Q 232,304 232,296 V 160 Q 232,152 224,152 H 208" fill="none" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M 512,352 H 632 Q 640,352 640,360 V 520" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 880,344 H 728 Q 720,344 720,352 V 520" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 920,296 V 160 Q 920,152 912,152 H 752" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 1088,328 H 1152 Q 1160,328 1160,320 V 184" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 960,360 V 520" fill="none" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 128,360 V 608 Q 128,616 136,616 H 952 Q 960,616 960,608 V 584" fill="none" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<rect x="230" y="310" width="36" height="12" rx="2" fill="#f7f7f7"/>
+<text x="248" y="319" fill="#2563eb" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+<rect x="608" y="232" width="44" height="12" rx="2" fill="#f7f7f7"/>
+<text x="630" y="241" fill="#7c3aed" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">STREAM</text>
+<rect x="776" y="310" width="48" height="12" rx="2" fill="#f7f7f7"/>
+<text x="800" y="319" fill="#6b6b6b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ENQUEUE</text>
+<rect x="384" y="226" width="44" height="12" rx="2" fill="#f7f7f7"/>
+<text x="406" y="235" fill="#2563eb" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SEARCH</text>
+<rect x="172" y="216" width="52" height="12" rx="2" fill="#f7f7f7"/>
+<text x="198" y="225" fill="#2563eb" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHECKOUT</text>
+<rect x="648" y="430" width="28" height="12" rx="2" fill="#f7f7f7"/>
+<text x="662" y="439" fill="#6b6b6b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SQL</text>
+<rect x="728" y="430" width="48" height="12" rx="2" fill="#f7f7f7"/>
+<text x="752" y="439" fill="#6b6b6b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">VECTORS</text>
+<rect x="792" y="134" width="80" height="12" rx="2" fill="#f7f7f7"/>
+<text x="832" y="143" fill="#6b6b6b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">EMBED/REWRITE</text>
+<rect x="1104" y="226" width="48" height="12" rx="2" fill="#f7f7f7"/>
+<text x="1128" y="235" fill="#6b6b6b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">AI SCAN</text>
+<rect x="968" y="430" width="36" height="12" rx="2" fill="#f7f7f7"/>
+<text x="986" y="439" fill="#6b6b6b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FILES</text>
+<rect x="360" y="598" width="80" height="12" rx="2" fill="#f7f7f7"/>
+<text x="400" y="607" fill="#2563eb" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PRESIGNED PUT</text>
+<rect x="48" y="120" width="160" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="48" y="120" width="160" height="64" rx="6" fill="rgba(17,17,17,0.03)" stroke="rgba(17,17,17,0.3)" stroke-width="1"/>
+<rect x="56" y="128" width="28" height="12" rx="2" fill="transparent" stroke="rgba(17,17,17,0.22)" stroke-width="0.8"/>
+<text x="70" y="137" fill="#6b6b6b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PAY</text>
+<text x="128" y="156" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Stripe</text>
+<text x="128" y="172" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">plans · VAT · invoices</text>
+<rect x="296" y="120" width="160" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="296" y="120" width="160" height="64" rx="6" fill="rgba(17,17,17,0.03)" stroke="rgba(17,17,17,0.3)" stroke-width="1"/>
+<rect x="304" y="128" width="28" height="12" rx="2" fill="transparent" stroke="rgba(17,17,17,0.22)" stroke-width="0.8"/>
+<text x="318" y="137" fill="#6b6b6b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+<text x="376" y="156" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Tavily</text>
+<text x="376" y="172" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">web search tool</text>
+<rect x="560" y="120" width="192" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="560" y="120" width="192" height="64" rx="6" fill="rgba(17,17,17,0.03)" stroke="rgba(17,17,17,0.3)" stroke-width="1"/>
+<rect x="568" y="128" width="28" height="12" rx="2" fill="transparent" stroke="rgba(17,17,17,0.22)" stroke-width="0.8"/>
+<text x="582" y="137" fill="#6b6b6b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+<text x="656" y="156" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">OpenRouter</text>
+<text x="656" y="172" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">GPT-6 · Claude · Gemini</text>
+<rect x="1080" y="120" width="160" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="1080" y="120" width="160" height="64" rx="6" fill="rgba(17,17,17,0.03)" stroke="rgba(17,17,17,0.3)" stroke-width="1"/>
+<rect x="1088" y="128" width="28" height="12" rx="2" fill="transparent" stroke="rgba(17,17,17,0.22)" stroke-width="0.8"/>
+<text x="1102" y="137" fill="#6b6b6b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+<text x="1160" y="156" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">AI detector</text>
+<text x="1160" y="172" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Pangram or GPTZero</text>
+<rect x="48" y="296" width="160" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="48" y="296" width="160" height="64" rx="6" fill="rgba(92,92,92,0.10)" stroke="#6b6b6b" stroke-width="1"/>
+<rect x="56" y="304" width="32" height="12" rx="2" fill="transparent" stroke="rgba(107,107,107,0.40)" stroke-width="0.8"/>
+<text x="72" y="313" fill="#6b6b6b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">USER</text>
+<text x="128" y="332" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Student browser</text>
+<text x="128" y="348" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">React 19 · Zustand</text>
+<rect x="288" y="280" width="224" height="96" rx="6" fill="#f7f7f7"/>
+<rect x="288" y="280" width="224" height="96" rx="6" fill="rgba(124,58,237,0.08)" stroke="#7c3aed" stroke-width="1"/>
+<rect x="296" y="288" width="28" height="12" rx="2" fill="transparent" stroke="rgba(124,58,237,0.50)" stroke-width="0.8"/>
+<text x="310" y="297" fill="#7c3aed" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+<text x="400" y="325" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Next.js 16 app</text>
+<text x="400" y="341" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">UI · server actions · routes</text>
+<text x="400" y="353" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Better Auth · Upstash Redis</text>
+<rect x="880" y="296" width="208" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="880" y="296" width="208" height="64" rx="6" fill="#ffffff" stroke="#111111" stroke-width="1"/>
+<rect x="888" y="304" width="32" height="12" rx="2" fill="transparent" stroke="rgba(17,17,17,0.4)" stroke-width="0.8"/>
+<text x="904" y="313" fill="#111111" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">JOBS</text>
+<text x="984" y="332" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Trigger.dev workers</text>
+<text x="984" y="348" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">parse · embed · convert · export</text>
+<rect x="560" y="520" width="192" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="560" y="520" width="192" height="64" rx="6" fill="rgba(17,17,17,0.05)" stroke="#5c5c5c" stroke-width="1"/>
+<rect x="568" y="528" width="20" height="12" rx="2" fill="transparent" stroke="rgba(92,92,92,0.50)" stroke-width="0.8"/>
+<text x="578" y="537" fill="#5c5c5c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+<text x="656" y="556" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Postgres + pgvector</text>
+<text x="656" y="572" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Drizzle · app data · vectors</text>
+<rect x="880" y="520" width="160" height="64" rx="6" fill="#f7f7f7"/>
+<rect x="880" y="520" width="160" height="64" rx="6" fill="rgba(17,17,17,0.05)" stroke="#5c5c5c" stroke-width="1"/>
+<rect x="888" y="528" width="20" height="12" rx="2" fill="transparent" stroke="rgba(92,92,92,0.50)" stroke-width="0.8"/>
+<text x="898" y="537" fill="#5c5c5c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">S3</text>
+<text x="960" y="556" fill="#111111" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cloudflare R2</text>
+<text x="960" y="572" fill="#5c5c5c" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">uploads · exports</text>
+<line x1="40" y1="652" x2="1240" y2="652" stroke="rgba(17,17,17,0.1)" stroke-width="0.8"/>
+<text x="40" y="668" fill="#5c5c5c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="684" width="20" height="10" rx="2" fill="rgba(124,58,237,0.08)" stroke="#7c3aed" stroke-width="1"/>
+<text x="68" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Focal: the app</text>
+<rect x="180" y="684" width="20" height="10" rx="2" fill="#ffffff" stroke="#111111" stroke-width="1"/>
+<text x="208" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Our service</text>
+<rect x="304" y="684" width="20" height="10" rx="2" fill="rgba(17,17,17,0.05)" stroke="#5c5c5c" stroke-width="1"/>
+<text x="332" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Our storage</text>
+<rect x="428" y="684" width="20" height="10" rx="2" fill="rgba(17,17,17,0.03)" stroke="rgba(17,17,17,0.3)" stroke-width="1"/>
+<text x="456" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Third-party API</text>
+<rect x="568" y="684" width="20" height="10" rx="2" fill="rgba(92,92,92,0.10)" stroke="#6b6b6b" stroke-width="1"/>
+<text x="596" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">User</text>
+<line x1="660" y1="689" x2="680" y2="689" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<text x="688" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">HTTP / API call</text>
+<line x1="800" y1="689" x2="820" y2="689" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<text x="828" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Main path: model stream</text>
+<line x1="984" y1="689" x2="1004" y2="689" stroke="#5c5c5c" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="1012" y="692" fill="#5c5c5c" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Internal call</text>
+      </svg>
+    </div>
+    
+    <footer>StudyBot · docs/architecture · see <a href="README.md">README.md</a> for the decisions behind this diagram</footer>
+  </div>
+</body>
+</html>

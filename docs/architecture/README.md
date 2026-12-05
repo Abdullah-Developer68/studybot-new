@@ -1,0 +1,172 @@
+# StudyBot architecture
+
+The proposed system and database design for StudyBot. **None of the backend is built yet.** `web/` has the chat UI and Zustand stores with mock data, but no API routes, no Drizzle schema and no workers. These diagrams are the plan to build against.
+
+Open the `.html` files in a browser. They were made with the `diagram-design` skill using the `studybot` profile (colours from `web/app/globals.css`). The design was reviewed by Gemini (see [Gemini review](#gemini-review)).
+
+## Diagrams
+
+| # | File | What it shows |
+| --- | --- | --- |
+| 01 | [01-system-overview.html](01-system-overview.html) | Every part of the system and how they call each other |
+| 02 | [02-chat-message-sequence.html](02-chat-message-sequence.html) | One chat message, from the browser to the model stream and back |
+| 03 | [03-background-jobs.html](03-background-jobs.html) | The four background jobs: convert template, export, ingest file, scan + humanize |
+| 04 | [04-assignment-from-template.html](04-assignment-from-template.html) | The planned "make an assignment from a referenced template in chat" flow |
+| 05 | [05-database-overview.html](05-database-overview.html) | The 8 core entities and their relationships |
+| 06 | [06-schema-identity-billing.html](06-schema-identity-billing.html) | Tables: users, subscriptions, credit grants, credit ledger |
+| 07 | [07-schema-chat-files.html](07-schema-chat-files.html) | Tables: threads, messages, attachments, files, file chunks |
+| 08 | [08-schema-skills-templates.html](08-schema-skills-templates.html) | Tables: skills, templates, template assets |
+| 09 | [09-schema-assignments-scans.html](09-schema-assignments-scans.html) | Tables: assignments, versions, AI scans, exports |
+
+## Stack choices
+
+| Area | Choice | Alternative | Why |
+| --- | --- | --- | --- |
+| App and API | Next.js 16: Server Actions for CRUD and autosave, Route Handlers for the chat stream, webhooks, presigned URLs and downloads | Route Handlers only, or tRPC | Server Actions cut boilerplate for mutations. `useChat` streams, webhook signatures and binary downloads need Route Handlers. |
+| Auth | Better Auth (Drizzle adapter, sessions in Postgres) | Clerk | Users and sessions live in our own database, so account deletion is one place and it costs less. Open to anyone; no student verification. |
+| LLM gateway | OpenRouter through `@openrouter/ai-sdk-provider`, with ZDR provider routing | One SDK per provider | Already installed, covers every model in the picker, and lets the server lock Max-only models. |
+| Streaming | Vercel AI SDK (`streamText`, `useChat`, streamdown) | Custom SSE | Already installed. Typed tool parts can render citations, quizzes and document cards in the chat. `onFinish` saves the reply and settles credits. |
+| Vectors | Postgres `pgvector` with an HNSW index, 1536-dimension embeddings | Qdrant or Pinecone | One database: chunk search can join on files and threads, and deletes cascade. |
+| File parsing | Docling in a worker (PDF, DOCX, PPTX, XLSX), page- and slide-aware chunks | LlamaParse | Keeps page numbers and tables, and student files don't go to another third party. |
+| File storage | Cloudflare R2 with presigned PUT and GET | S3 + CloudFront | No egress fees for previews and exports. Private bucket, short-lived URLs. |
+| Background jobs | Trigger.dev (retries, long runs, Docker tasks for Python and Pandoc) | pg-boss + our own worker | PDF parsing, conversion, export and full scans don't fit in a request. |
+| Web search | Tavily, called as an AI SDK tool when the toggle is on | OpenRouter `:online` | We control the sources, citation cards and credit cost, whatever the model. |
+| Template import | Docling (PDF) and Pandoc (DOCX) to Markdown + front matter | Unstructured API | Runs in our worker, so it fits the ZDR promise. |
+| Export | Pandoc with a reference `.docx` for Word, Typst for PDF | `docx` JS library, WeasyPrint | Academic formats need running headers, first/odd/even pages and hanging indents. |
+| AI detection | Pangram or GPTZero API, scored per paragraph | Self-hosted detector | Commercial detectors keep up with new models. |
+| Humanizer | Our own rewrite pipeline through OpenRouter. Citations and quotes are swapped for placeholders before the rewrite, then re-scanned | A third-party humanizer API | This is the only way to guarantee "keep citations and quotes", and it keeps ZDR. |
+| Billing | Stripe Checkout, Customer Portal, Subscriptions and Stripe Tax (UK VAT, proration, invoices) | Paddle (merchant of record) | Handles GBP and proration cleanly. Pick Paddle to hand off VAT filing. |
+| Rate limits | Upstash Redis (`@upstash/ratelimit`), model catalogue cache | Postgres advisory locks | Stops credit-drain abuse on chat, scans and exports. |
+| Monitoring | Sentry + Langfuse, with message bodies redacted | Datadog | Ties OpenRouter spend to credits without storing student text. |
+
+## Data model
+
+### Ownership and deletes
+
+- Every row belongs to one user (`user_id`). Built-in templates and starter skills have `user_id` null.
+- Content tables (threads, files, skills, templates, assignments, exports) use `ON DELETE CASCADE` from `users`.
+- Billing tables (subscriptions, credit grants, ledger) use `RESTRICT`. Invoices and the ledger must be kept, so a deleted account is soft-deleted (`deleted_at`). A purge job then deletes the user's content and anonymises the `users` row. The row itself is never removed.
+- Links that are only a reference use `SET NULL`: `templates.source_file_id`, `assignments.template_id`, `assignments.source_thread_id`, `exports.assignment_id`, `messages.skill_id`, `messages.template_id`. Exports keep their row so the Free plan's 3 exports a month still count after an assignment is deleted.
+
+### Enums
+
+| Enum | Values |
+| --- | --- |
+| `plan_tier` | `free`, `pro`, `max` |
+| `sub_status` | `active`, `trialing`, `past_due`, `canceled`, `incomplete` |
+| `msg_role` | `user`, `assistant`, `system` |
+| `file_status` | `uploading`, `processing`, `ready`, `failed` |
+| `tpl_category` | `essay`, `lab_report`, `report`, `cover_page`, `custom` |
+| `asg_status` | `draft`, `in_progress`, `submitted` |
+| `version_reason` | `autosave`, `manual`, `ai_edit`, `pre_humanize` |
+| `grant_source` | `plan`, `topup`, `proration`, `adjustment` |
+| `ledger_kind` | `grant`, `reserve`, `settle`, `release`, `expire`, `adjustment` |
+| `export_format` | `docx`, `pdf` |
+
+### JSONB or columns
+
+- **Columns** for anything we filter, join, sort or count for quotas: threads, messages, files, chunks, assignments, exports, grants.
+- **`jsonb`** for document-shaped data read as a whole:
+  - `messages.parts`: the AI SDK `UIMessage` parts (text, reasoning, tool calls, sources, quiz and document cards);
+  - `templates.fields_schema`, `templates.page_setup` and the header and footer;
+  - `assignments.field_values`;
+  - `ai_scans.paragraph_scores`;
+  - `users.preferences`.
+
+### Markdown storage
+
+- Templates and assignments are stored as Markdown: `templates.markdown_body` and `assignments.markdown_content`.
+- Layout and fields live in sibling `jsonb` columns. They are written out as YAML front matter when someone downloads the `.md`.
+- Uploaded DOCX and PDF templates are converted once by the Convert template job.
+
+### Autosave and versions
+
+- The editor saves about 1.5–2 s after typing stops. It updates `assignments` in place with an optimistic lock on its current `version_no` (`WHERE version_no = $expected`).
+- An `assignment_versions` row is written:
+  - every ~5 minutes of active editing;
+  - before every AI edit or humanizer run;
+  - on a manual checkpoint.
+- Old autosave versions are pruned past a limit (for example 50).
+
+### Credit ledger
+
+Credits are grants plus an append-only ledger, never a single balance column.
+
+1. **Grant.** Each renewal inserts a `credit_grants` row. Its `expires_at` is the period end plus the rollover months: Free 0, Pro 1, Max 3.
+2. **Reserve.** Before a stream or job starts:
+   - lock the user's live grants (`SELECT … FOR UPDATE`);
+   - write `reserve` entries for the worst-case cost, using grants that expire first;
+   - attach an `idempotency_key`.
+3. **Settle and release.** In `onFinish`, write `settle` for the real cost and `release` the unused part back to its grant. A dropped stream releases the whole reservation.
+4. **Expire.** A scheduled job writes `expire` entries for grants past `expires_at`.
+
+The balance is the sum of `remaining` on live grants. `reference_id` and `reference_type` link each entry to the message, scan, humanize run or export that spent it.
+
+### Tables not drawn
+
+The diagram-design budget is at most 5 tables per schema diagram and 8 entities per ER diagram, so these tables are planned but not drawn:
+
+| Table | Purpose |
+| --- | --- |
+| `sessions`, `accounts`, `verifications` | Better Auth's own tables |
+| `workspaces`, `workspace_members` | Shared course workspaces (Pro: 1, Max: unlimited) |
+| `courses` | Course tags such as BIO 210 on threads and assignments |
+| `thread_shares` | Share links for a chat (token, expiry) |
+| `quiz_sessions` | Quiz mode answers and progress |
+| `model_catalog` | Model list, credit cost, Max-only lock, ZDR support; synced from OpenRouter |
+| `template_stars` | Starred templates (`user_id`, `template_id`) |
+
+Add a nullable `workspace_id` to threads, files, templates and assignments from the start, so sharing doesn't need a migration later.
+
+## Gemini review
+
+The design was sent to Gemini through a T3 delegate task, with the feature list, the chat UI spec, `package.json`, `next.config.ts`, `web/types` and `web/zustand/stores`. We asked for `gemini-4-neon` with high thinking; the provider reported running `gemini-4-neon-high`. Full reply: [Gemini: StudyBot architecture + DB review](t3-thread://v2/d3fe93ed-87d3-42e2-8a13-6d24becbdf9e/thread:delegated-task:command%3Amcp%3Acdf9c663-9356-4b96-9f81-6b091ed96275%3Adelegate-task%3A7d5dac55-5e15-4e7d-bc74-e98340891cc0).
+
+**Where we agree.** Gemini and these diagrams agree on most points:
+
+- the whole stack table above;
+- Postgres + pgvector instead of a separate vector database;
+- grants plus an append-only ledger with reserve, settle and release;
+- Markdown with `jsonb` layout data;
+- `messages.parts` as `jsonb`;
+- `SET NULL` for exports;
+- creating an `assignments` row as soon as a chat makes an assignment, linked by `source_thread_id`.
+
+**Taken from Gemini.**
+
+- Starter skills have `user_id` null, the same as built-in templates.
+- Ledger entries point at what spent the credits with `reference_id` and `reference_type`, not only `message_id`.
+- A version number on `assignments` (`version_no` here) gives optimistic locking on autosave.
+- A nullable `workspace_id` from day one.
+
+**Where these diagrams differ.**
+
+- **`ai_scans` belongs to an assignment.** `assignment_id` is NOT NULL and cascades. Gemini made it nullable and added `template_id` so template scans could be stored too. Template-editor scans are shown live and are not stored, so one owner keeps the table simpler. Revisit this if template scans need history.
+- **No cached balance in Redis.** Gemini suggested a "hot balance cache" in Upstash. The ledger in Postgres is the only source of truth, and a cache could let two tabs spend the same credits.
+- **No `balance_after` column on the ledger.** It is only correct while the grant rows are locked. The sum of live grants gives the same answer without a second place to keep in sync.
+
+## Risks and open questions
+
+Ranked, mostly from Gemini's review:
+
+1. **Zero data retention promise.** The landing page promises no training and zero data retention. That only holds if:
+   - OpenRouter runs with ZDR on, which removes some providers and models;
+   - the embedding, web search and detector vendors sign zero-retention agreements;
+   - Sentry and Langfuse redact message and document text.
+
+   Decide whether ZDR covers every vendor or only model calls, and word the landing page to match.
+2. **Markdown can't express Word layout.** Headers and footers with three slots, different first/odd/even pages, cropped and wrapped images and hanging indents are not standard Markdown. A StudyBot Markdown dialect (front matter + directives) must be defined before the editor, the AI output and the Pandoc/Typst export are built. Otherwise they will drift apart.
+3. **Cost and policy of scans and the humanizer.**
+   - **Cost.** Paragraph scans plus several humanizer passes can cost more than the £5.59 Pro plan brings in, unless credits are priced per 1,000 words.
+   - **Policy.** Gemini notes that Stripe and some LLM providers check products marketed to bypass AI detectors. Read their acceptable-use policies before launch and decide how billing and marketing describe the humanizer.
+4. **Zustand stores and `cacheComponents`.** `next.config.ts` turns on `cacheComponents`, and the stores in `web/zustand/stores/` are module-level singletons. That is fine for UI state set in the browser. Once real user data is loaded during server rendering, it can leak between requests. Move to per-request store providers (still exporting only custom hooks) before wiring real data.
+5. **Credits under concurrency.** Without row locks, reserve/settle and idempotency keys:
+   - two tabs can overspend;
+   - a dropped stream can double-charge or give away free tokens.
+6. **Shared course workspaces.** Pro and Max include them, but the current UI and types assume one owner. Decide between turn-based locking and live co-editing (CRDT/Yjs).
+7. **Chat-to-assignment decisions.** The six open questions in [feature-list.md](../specs/feature-list.md) change the schema and the stream design. The most important ones:
+   - how a template is referenced;
+   - whether missing fields are asked for or filled from the profile;
+   - whether the scan runs on its own.
+
+   Diagram 04 assumes the AI asks once for missing fields and saves a draft straight away.
