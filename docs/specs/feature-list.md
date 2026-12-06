@@ -107,7 +107,7 @@ To decide before designing:
 | Feature | Status |
 | --- | --- |
 | Library of 12 built-in templates (APA 7th, MLA 9th, IMRaD lab report, Harvard business report, Chicago, reflective journal, research proposal, cover pages and more) | Designed |
-| Categories (Essays, Lab reports, Reports, Cover pages), Starred, sorting, tags, default template | Designed |
+| Categories (Essays, Lab reports, Reports, Cover pages), sorting, tags, default template | Designed |
 | "How templates work" guide | Designed |
 | Add a template: create new or upload DOCX, MD or PDF (uploads are converted to Markdown) | Designed |
 
@@ -148,7 +148,6 @@ The editor edits Markdown files: every template is stored as a `.md` file. Uploa
 | Humanizer | — | Balanced | All strengths |
 | Word and PDF exports | 3 / month | Unlimited | Unlimited |
 | Credit rollover | — | 1 month | 3 months |
-| Shared course workspaces | — | 1 | Unlimited |
 | Priority support | — | — | ✓ |
 | Every model | — | — | ✓ |
 

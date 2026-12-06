@@ -26,6 +26,7 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 | Auth | Better Auth (Drizzle adapter, sessions in Postgres) | Clerk | Users and sessions live in our own database, so account deletion is one place and it costs less. Open to anyone; no student verification. |
 | LLM gateway | OpenRouter through `@openrouter/ai-sdk-provider`, with ZDR provider routing | One SDK per provider | Already installed, covers every model in the picker, and lets the server lock Max-only models. |
 | Streaming | Vercel AI SDK (`streamText`, `useChat`, streamdown) | Custom SSE | Already installed. Typed tool parts can render citations, quizzes and document cards in the chat. `onFinish` saves the reply and settles credits. |
+| Search | `fuse.js` on the client for data already loaded in the stores (threads, skills, templates, document names). Postgres `pg_trgm` with GIN trigram indexes on the server, as a debounced fallback when the client finds nothing | Meilisearch or Typesense | Client search is instant and typo-tolerant. `pg_trgm` covers records not loaded yet, with no extra service to run. See [fuzzy-search-spec.md](../specs/fuzzy-search-spec.md). |
 | Vectors | Postgres `pgvector` with an HNSW index, 1536-dimension embeddings | Qdrant or Pinecone | One database: chunk search can join on files and threads, and deletes cascade. |
 | File parsing | Docling in a worker (PDF, DOCX, PPTX, XLSX), page- and slide-aware chunks | LlamaParse | Keeps page numbers and tables, and student files don't go to another third party. |
 | File storage | Cloudflare R2 with presigned PUT and GET | S3 + CloudFront | No egress fees for previews and exports. Private bucket, short-lived URLs. |
@@ -33,9 +34,9 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 | Web search | Tavily, called as an AI SDK tool when the toggle is on | OpenRouter `:online` | We control the sources, citation cards and credit cost, whatever the model. |
 | Template import | Docling (PDF) and Pandoc (DOCX) to Markdown + front matter | Unstructured API | Runs in our worker, so it fits the ZDR promise. |
 | Export | Pandoc with a reference `.docx` for Word, Typst for PDF | `docx` JS library, WeasyPrint | Academic formats need running headers, first/odd/even pages and hanging indents. |
-| AI detection | Pangram or GPTZero API, scored per paragraph | Self-hosted detector | Commercial detectors keep up with new models. |
+| AI detection | ZeroGPT Business API (`detectText`): one AI score plus flagged sentences; per-paragraph scores are worked out from those | Self-hosted detector | Commercial detectors keep up with new models. |
 | Humanizer | Our own rewrite pipeline through OpenRouter. Citations and quotes are swapped for placeholders before the rewrite, then re-scanned | A third-party humanizer API | This is the only way to guarantee "keep citations and quotes", and it keeps ZDR. |
-| Billing | Stripe Checkout, Customer Portal, Subscriptions and Stripe Tax (UK VAT, proration, invoices) | Paddle (merchant of record) | Handles GBP and proration cleanly. Pick Paddle to hand off VAT filing. |
+| Billing | Polar (merchant of record): Checkout, Customer Portal, Subscriptions and usage-based billing, with webhooks to our Route Handlers | Paddle (merchant of record) | Stripe doesn't onboard businesses registered in Pakistan. As merchant of record, Polar handles global VAT and sales tax, and it has a TypeScript SDK and Next.js adapter. Polar pays out through Stripe Connect Express, so confirm Pakistan is on its payout list before building (see open risks). |
 | Rate limits | Upstash Redis (`@upstash/ratelimit`), model catalogue cache | Postgres advisory locks | Stops credit-drain abuse on chat, scans and exports. |
 | Monitoring | Sentry + Langfuse, with message bodies redacted | Datadog | Ties OpenRouter spend to credits without storing student text. |
 
@@ -109,14 +110,10 @@ The diagram-design budget is at most 5 tables per schema diagram and 8 entities 
 | Table | Purpose |
 | --- | --- |
 | `sessions`, `accounts`, `verifications` | Better Auth's own tables |
-| `workspaces`, `workspace_members` | Shared course workspaces (Pro: 1, Max: unlimited) |
 | `courses` | Course tags such as BIO 210 on threads and assignments |
 | `thread_shares` | Share links for a chat (token, expiry) |
 | `quiz_sessions` | Quiz mode answers and progress |
 | `model_catalog` | Model list, credit cost, Max-only lock, ZDR support; synced from OpenRouter |
-| `template_stars` | Starred templates (`user_id`, `template_id`) |
-
-Add a nullable `workspace_id` to threads, files, templates and assignments from the start, so sharing doesn't need a migration later.
 
 ## Gemini review
 
@@ -137,7 +134,6 @@ The design was sent to Gemini through a T3 delegate task, with the feature list,
 - Starter skills have `user_id` null, the same as built-in templates.
 - Ledger entries point at what spent the credits with `reference_id` and `reference_type`, not only `message_id`.
 - A version number on `assignments` (`version_no` here) gives optimistic locking on autosave.
-- A nullable `workspace_id` from day one.
 
 **Where these diagrams differ.**
 
@@ -158,12 +154,12 @@ Ranked, mostly from Gemini's review:
 2. **Markdown can't express Word layout.** Headers and footers with three slots, different first/odd/even pages, cropped and wrapped images and hanging indents are not standard Markdown. A StudyBot Markdown dialect (front matter + directives) must be defined before the editor, the AI output and the Pandoc/Typst export are built. Otherwise they will drift apart.
 3. **Cost and policy of scans and the humanizer.**
    - **Cost.** Paragraph scans plus several humanizer passes can cost more than the £5.59 Pro plan brings in, unless credits are priced per 1,000 words.
-   - **Policy.** Gemini notes that Stripe and some LLM providers check products marketed to bypass AI detectors. Read their acceptable-use policies before launch and decide how billing and marketing describe the humanizer.
-4. **Zustand stores and `cacheComponents`.** `next.config.ts` turns on `cacheComponents`, and the stores in `web/zustand/stores/` are module-level singletons. That is fine for UI state set in the browser. Once real user data is loaded during server rendering, it can leak between requests. Move to per-request store providers (still exporting only custom hooks) before wiring real data.
-5. **Credits under concurrency.** Without row locks, reserve/settle and idempotency keys:
+   - **Policy.** Payment providers (Polar runs a seller review) and some LLM providers check products marketed to bypass AI detectors. Read their acceptable-use policies before launch and decide how billing and marketing describe the humanizer.
+4. **Polar payouts from Pakistan.** Polar pays sellers through Stripe Connect Express, which needs a local bank account in the seller's own country and currency. Pakistan was not confirmed on Polar's payout list. Check [Polar's supported countries](https://polar.sh/docs/merchant-of-record/supported-countries) or ask Polar support before integrating. Paddle (payouts by wire or Payoneer) is the fallback.
+5. **Zustand stores and `cacheComponents`.** `next.config.ts` turns on `cacheComponents`, and the stores in `web/zustand/stores/` are module-level singletons. That is fine for UI state set in the browser. Once real user data is loaded during server rendering, it can leak between requests. Move to per-request store providers (still exporting only custom hooks) before wiring real data.
+6. **Credits under concurrency.** Without row locks, reserve/settle and idempotency keys:
    - two tabs can overspend;
    - a dropped stream can double-charge or give away free tokens.
-6. **Shared course workspaces.** Pro and Max include them, but the current UI and types assume one owner. Decide between turn-based locking and live co-editing (CRDT/Yjs).
 7. **Chat-to-assignment decisions.** The six open questions in [feature-list.md](../specs/feature-list.md) change the schema and the stream design. The most important ones:
    - how a template is referenced;
    - whether missing fields are asked for or filled from the profile;
