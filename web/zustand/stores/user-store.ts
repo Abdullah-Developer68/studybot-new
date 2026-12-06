@@ -6,8 +6,10 @@ type UserStore = {
   user: User;
 };
 
+// Store
 const useUserStore = create<UserStore>()(() => ({
   user: placeholderUser,
 }));
 
+// State selectors
 export const useUser = () => useUserStore((s) => s.user);

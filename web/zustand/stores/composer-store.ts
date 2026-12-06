@@ -29,11 +29,22 @@ type ComposerStore = {
   };
 };
 
+// Helpers
 const slashQueryOf = (text: string) => /^\/(\S*)$/.exec(text)?.[1];
 
 const canSend = (s: ComposerStore) =>
   s.text.trim().length > 0 || s.pickedSkillId !== null;
 
+function filterSkills(skills: Skill[], query: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return skills;
+  return skills.filter(
+    (s) =>
+      s.command.toLowerCase().startsWith(q) || s.name.toLowerCase().includes(q),
+  );
+}
+
+// Store
 const useComposerStore = create<ComposerStore>()((set) => ({
   text: "",
   pickedSkillId: null,
@@ -67,12 +78,17 @@ const useComposerStore = create<ComposerStore>()((set) => ({
   },
 }));
 
+// State selectors
 export const useComposerText = () => useComposerStore((s) => s.text);
 export const useIsWebSearchOn = () => useComposerStore((s) => s.isWebSearchOn);
 export const useIsCreateSkillOpen = () =>
   useComposerStore((s) => s.isCreateSkillOpen);
-export const useCanSend = () => useComposerStore(canSend);
+
+// Actions
 export const useComposerActions = () => useComposerStore((s) => s.actions);
+
+// Computed selectors
+export const useCanSend = () => useComposerStore(canSend);
 
 export const usePickedSkill = () =>
   useSkill(useComposerStore((s) => s.pickedSkillId));
@@ -88,15 +104,6 @@ export const useIsSkillsMenuOpen = () =>
       !s.isSkillsMenuDismissed &&
       !s.isCreateSkillOpen,
   );
-
-function filterSkills(skills: Skill[], query: string) {
-  const q = query.trim().toLowerCase();
-  if (!q) return skills;
-  return skills.filter(
-    (s) =>
-      s.command.toLowerCase().startsWith(q) || s.name.toLowerCase().includes(q),
-  );
-}
 
 export function useSkillMatches() {
   const skills = useSkills();

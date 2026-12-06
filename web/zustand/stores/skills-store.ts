@@ -12,6 +12,7 @@ type SkillsStore = {
   };
 };
 
+// Store
 const useSkillsStore = create<SkillsStore>()((set) => ({
   skills: initialSkills,
   actions: {
@@ -34,7 +35,12 @@ const useSkillsStore = create<SkillsStore>()((set) => ({
   },
 }));
 
+// State selectors
 export const useSkills = () => useSkillsStore((s) => s.skills);
+
+// Actions
+export const useSkillsActions = () => useSkillsStore((s) => s.actions);
+
+// Computed selectors
 export const useSkill = (id: string | null) =>
   useSkillsStore((s) => s.skills.find((skill) => skill.id === id));
-export const useSkillsActions = () => useSkillsStore((s) => s.actions);

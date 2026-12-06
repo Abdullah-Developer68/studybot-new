@@ -33,7 +33,7 @@ export const useBearStore = create<BearState>((set) => ({
 
 #### Prefer
   ```ts
-  // ✅ Prefer: Keep the store unexported and expose custom hooks
+  // Prefer: Keep the store unexported and expose custom hooks
   const useBearStore = create<BearState>((set) => ({
     bears: 0,
     fish: 0,
@@ -54,7 +54,7 @@ Zustand uses strict equality (`Object.is`) to decide whether to re-render a comp
 #### Avoid
 
   ```ts
-  // ❌ Avoid: Returning a fresh object from a selector
+  // Avoid: Returning a fresh object from a selector
   const { bears, fish } = useBearStore((state) => ({
     bears: state.bears,
     fish: state.fish,
@@ -63,7 +63,7 @@ Zustand uses strict equality (`Object.is`) to decide whether to re-render a comp
 #### Prefer
 
 ```ts
-// ✅ Prefer: Atomic selectors (one primitive/value per hook)
+// Prefer: Atomic selectors (one primitive/value per hook)
 const bears = useBears(); // state => state.bears
 const fish = useFish();   // state => state.fish
 
@@ -93,7 +93,7 @@ type BearStore = {
   };
 };
 
-// ✅ Actions live in their own static object
+// Actions live in their own static object
 const useBearStore = create<BearStore>((set) => ({
   bears: 0,
   fish: 10,
@@ -128,7 +128,7 @@ Generic setters like `setUser`, `setLoading`, or `setError` push business logic 
 #### Avoid
 
 ```ts
-// ❌ Avoid: Low-level setters that force components to orchestrate state
+// Avoid: Low-level setters that force components to orchestrate state
 const useCartStore = create((set) => ({
   items: [],
   total: 0,
@@ -140,7 +140,7 @@ const useCartStore = create((set) => ({
 #### Prefer
 
 ```ts
-// ✅ Prefer: Intent-revealing event actions that encapsulate the update logic
+// Prefer: Intent-revealing event actions that encapsulate the update logic
 type CartItem = { id: string; name: string; price: number };
 
 type CartStore = {

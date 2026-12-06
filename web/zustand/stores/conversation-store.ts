@@ -7,13 +7,16 @@ type ConversationStore = {
   conversation: Conversation;
 };
 
-// Every saved chat uses sample data until the backend is ready
+// Store (every saved chat uses sample data until the backend is ready)
 const useConversationStore = create<ConversationStore>()(() => ({
   conversation: sampleConversation,
 }));
 
+// State selectors
 export const useMessages = () =>
   useConversationStore((s) => s.conversation.messages);
+
+// Computed selectors
 export const useMessage = (id: string) =>
   useConversationStore((s) => s.conversation.messages.find((m) => m.id === id));
 export const useAttachment = (id: string) =>

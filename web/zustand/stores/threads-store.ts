@@ -14,6 +14,7 @@ type ThreadsStore = {
   };
 };
 
+// Store
 const useThreadsStore = create<ThreadsStore>()((set) => ({
   groups: threadGroups,
   activeThreadId: "t1",
@@ -25,12 +26,20 @@ const useThreadsStore = create<ThreadsStore>()((set) => ({
   },
 }));
 
+// Helpers
 const titleOf = (groups: ThreadGroup[], id: string | null) =>
   id === null
     ? undefined
     : groups.flatMap((g) => g.threads).find((t) => t.id === id)?.title;
 
+// State selectors
 export const useActiveThreadId = () => useThreadsStore((s) => s.activeThreadId);
+export const useThreadSearchQuery = () => useThreadsStore((s) => s.searchQuery);
+
+// Actions
+export const useThreadsActions = () => useThreadsStore((s) => s.actions);
+
+// Computed selectors
 export const useIsThreadActive = (id: string) =>
   useThreadsStore((s) => s.activeThreadId === id);
 export const useThreadTitle = (id: string) =>
@@ -39,8 +48,6 @@ export const useActiveThreadTitle = () =>
   useThreadsStore((s) => titleOf(s.groups, s.activeThreadId));
 export const useHasThreads = () =>
   useThreadsStore((s) => s.groups.some((g) => g.threads.length > 0));
-export const useThreadSearchQuery = () => useThreadsStore((s) => s.searchQuery);
-export const useThreadsActions = () => useThreadsStore((s) => s.actions);
 
 // Filters thread groups by search and drops empty ones
 export function useVisibleThreadGroups() {
