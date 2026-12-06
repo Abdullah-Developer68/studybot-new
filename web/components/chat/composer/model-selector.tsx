@@ -42,7 +42,7 @@ import {
   useSelectedModel,
   useVisibleModels,
 } from "@/zustand/stores/models-store"
-import { ProviderLogo } from "./brand"
+import { ProviderLogo } from "@/components/global/brand"
 
 const capabilityMeta: Record<Capability, { label: string; Icon: typeof EyeIcon }> = {
   images: { label: "Images", Icon: EyeIcon },

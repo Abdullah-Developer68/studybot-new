@@ -2,11 +2,11 @@
 
 import { useActiveThreadId } from "@/zustand/stores/threads-store"
 import { useMessages } from "@/zustand/stores/conversation-store"
-import { AppSidebar } from "./app-sidebar"
-import { ChatDisclaimer, ChatGreeting, ChatSuggestions } from "./chat-empty"
+import { AppSidebar } from "@/components/sidebar/app-sidebar"
+import { ChatDisclaimer, ChatGreeting, ChatSuggestions } from "./new-chat/chat-empty"
 import { ChatHeader } from "./chat-header"
-import { ChatInput } from "./chat-input"
-import { AnswerTable, AssistantMessage, UserMessage } from "./chat-messages"
+import { ChatInput } from "./composer/chat-input"
+import { AnswerTable, AssistantMessage, UserMessage } from "./conversation/chat-messages"
 
 // Main chat layout: sidebar, header, and either a chat or the new-chat view
 export function ChatScreen() {

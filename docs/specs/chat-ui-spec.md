@@ -36,22 +36,27 @@ web/
 ├── components/
 │   ├── theme-provider.tsx  # Client wrapper around next-themes
 │   ├── ui/                 # shadcn/ui primitives (Button, Dialog, Drawer, Sheet, etc.)
-│   └── chat/               # Feature components for the chat workspace
-│       ├── app-sidebar.tsx
-│       ├── brand.tsx
-│       ├── chat-empty.tsx
+│   ├── global/             # App-wide pieces shared by every workspace
+│   │   ├── brand.tsx       # StudyBotMark + ProviderLogo
+│   │   └── theme-toggle.tsx
+│   ├── sidebar/            # Sidebar, icon rail and phone/tablet sheet
+│   │   ├── app-sidebar.tsx
+│   │   ├── chat-search.tsx
+│   │   ├── threads.tsx
+│   │   └── thread-menu.tsx
+│   └── chat/               # Chat workspace
+│       ├── chat-screen.tsx # Puts sidebar, header, conversation / new chat together
 │       ├── chat-header.tsx
-│       ├── chat-input.tsx
-│       ├── chat-messages.tsx
-│       ├── chat-screen.tsx
-│       ├── chat-search.tsx
-│       ├── create-skill-dialog.tsx
 │       ├── data.ts         # Placeholder data (threads, skills, models, conversation, user)
-│       ├── model-selector.tsx
-│       ├── skills-menu.tsx
-│       ├── theme-toggle.tsx
-│       ├── thread-menu.tsx
-│       └── threads.tsx
+│       ├── conversation/   # Open chat: messages, file chips, answer table
+│       │   └── chat-messages.tsx
+│       ├── new-chat/       # Empty state: greeting, suggestions, disclaimer
+│       │   └── chat-empty.tsx
+│       └── composer/       # Message input and everything it opens
+│           ├── chat-input.tsx
+│           ├── skills-menu.tsx
+│           ├── create-skill-dialog.tsx
+│           └── model-selector.tsx
 ├── hooks/
 │   └── use-media-query.ts  # SSR-safe media query & mount hooks
 ├── lib/

@@ -40,9 +40,9 @@ import {
   useUIActions,
 } from "@/zustand/stores/ui-store"
 import { useUser } from "@/zustand/stores/user-store"
-import { StudyBotMark } from "./brand"
+import { StudyBotMark } from "@/components/global/brand"
 import { ChatSearch } from "./chat-search"
-import { ThemeToggle } from "./theme-toggle"
+import { ThemeToggle } from "@/components/global/theme-toggle"
 import { Threads } from "./threads"
 
 const modes = [
@@ -203,7 +203,7 @@ function ModeToggle() {
           value={value}
           aria-label={label}
           title={label}
-          className="h-[34px] flex-1 rounded-none border-l border-input text-muted-foreground first:border-l-0 hover:bg-muted hover:text-foreground data-[state=on]:bg-muted data-[state=on]:text-foreground"
+          className="h-[34px] flex-1 rounded-none! border-l border-input text-muted-foreground first:border-l-0 hover:bg-muted hover:text-foreground data-[state=on]:bg-muted data-[state=on]:text-foreground"
         >
           <Icon className="size-[17px]" strokeWidth={1.75} />
         </ToggleGroupItem>

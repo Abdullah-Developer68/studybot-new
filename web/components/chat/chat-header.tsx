@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { useActiveConversation } from "@/zustand/stores/conversation-store"
 import { useActiveThreadTitle } from "@/zustand/stores/threads-store"
 import { useUIActions } from "@/zustand/stores/ui-store"
-import { ThemeToggle } from "./theme-toggle"
+import { ThemeToggle } from "@/components/global/theme-toggle"
 
 // Top bar for the chat panel; adds the sidebar menu button on phones
 export function ChatHeader() {

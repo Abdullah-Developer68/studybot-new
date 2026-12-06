@@ -7,7 +7,7 @@ import {
   PencilLineIcon,
 } from "lucide-react"
 import { useUser } from "@/zustand/stores/user-store"
-import { StudyBotMark } from "./brand"
+import { StudyBotMark } from "@/components/global/brand"
 
 const suggestions = [
   { title: "Summarise a lecture", description: "Upload slides, get key points to revise.", Icon: FileTextIcon },
