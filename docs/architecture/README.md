@@ -28,17 +28,17 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 | Streaming | Vercel AI SDK (`streamText`, `useChat`, streamdown) | Custom SSE | Already installed. Typed tool parts can render citations, quizzes and document cards in the chat. `onFinish` saves the reply and settles credits. |
 | Search | `fuse.js` on the client for data already loaded in the stores (threads, skills, templates, document names). Postgres `pg_trgm` with GIN trigram indexes on the server, as a debounced fallback when the client finds nothing | Meilisearch or Typesense | Client search is instant and typo-tolerant. `pg_trgm` covers records not loaded yet, with no extra service to run. See [fuzzy-search-spec.md](../specs/fuzzy-search-spec.md). |
 | Vectors | Postgres `pgvector` with an HNSW index, 1536-dimension embeddings | Qdrant or Pinecone | One database: chunk search can join on files and threads, and deletes cascade. |
-| File parsing | Docling in a worker (PDF, DOCX, PPTX, XLSX), page- and slide-aware chunks | LlamaParse | Keeps page numbers and tables, and student files don't go to another third party. |
-| File storage | Cloudflare R2 with presigned PUT and GET | S3 + CloudFront | No egress fees for previews and exports. Private bucket, short-lived URLs. |
-| Background jobs | Trigger.dev (retries, long runs, Docker tasks for Python and Pandoc) | pg-boss + our own worker | PDF parsing, conversion, export and full scans don't fit in a request. |
-| Web search | Tavily, called as an AI SDK tool when the toggle is on | OpenRouter `:online` | We control the sources, citation cards and credit cost, whatever the model. |
-| Template import | Docling (PDF) and Pandoc (DOCX) to Markdown + front matter | Unstructured API | Runs in our worker, so it fits the ZDR promise. |
-| Export | Pandoc with a reference `.docx` for Word, Typst for PDF | `docx` JS library, WeasyPrint | Academic formats need running headers, first/odd/even pages and hanging indents. |
+| File parsing | TypeScript parsers (`unpdf`, `mammoth`, `xlsx`) in Next.js Route Handlers | Docling, LlamaParse | Runs in pure TypeScript with no Python/Docker worker, and student files don't go to a third-party parser. |
+| File storage | Supabase Storage (`@supabase/supabase-js`), private bucket with signed upload and download URLs | Cloudflare R2, S3 + CloudFront | Already part of our Supabase project—no extra vendor or S3 SDK needed, with easy migration to R2 later if egress grows. |
+| Background jobs | Upstash QStash (`@upstash/qstash`) calling Next.js Route Handlers | Trigger.dev, pg-boss | Serverless-native queues and crons with retries and signature verification; shares the same Upstash account as Redis and needs no separate worker server. |
+| Web search | OpenRouter built-in web search (`:online` / `openrouter:web_search` via `@openrouter/ai-sdk-provider`) | Tavily | Already included with OpenRouter—no extra SDK, API key, or billing account, and search cost is returned in OpenRouter usage metadata. |
+| Template import | `unpdf` (PDF) and `mammoth` (DOCX) to Markdown + front matter | Docling, Pandoc, Unstructured API | Pure TypeScript inside Next.js, keeps the ZDR promise, and needs no external binaries. |
+| Export | `docx` + `marked` for Word, `@react-pdf/renderer` for PDF | Pandoc, Typst, WeasyPrint | Pure TypeScript exports with full control over A4/Letter, margins, line spacing, running headers/footers, and hanging indents—no Docker worker needed. |
 | AI detection | ZeroGPT Business API (`detectText`): one AI score plus flagged sentences; per-paragraph scores are worked out from those | Self-hosted detector | Commercial detectors keep up with new models. |
 | Humanizer | Our own rewrite pipeline through OpenRouter. Citations and quotes are swapped for placeholders before the rewrite, then re-scanned | A third-party humanizer API | This is the only way to guarantee "keep citations and quotes", and it keeps ZDR. |
 | Billing | Polar (merchant of record): Checkout, Customer Portal, Subscriptions and usage-based billing, with webhooks to our Route Handlers | Paddle (merchant of record) | Stripe doesn't onboard businesses registered in Pakistan. As merchant of record, Polar handles global VAT and sales tax, and it has a TypeScript SDK and Next.js adapter. Polar pays out through Stripe Connect Express, so confirm Pakistan is on its payout list before building (see open risks). |
 | Rate limits | Upstash Redis (`@upstash/ratelimit`), model catalogue cache | Postgres advisory locks | Stops credit-drain abuse on chat, scans and exports. |
-| Monitoring | Sentry + Langfuse, with message bodies redacted | Datadog | Ties OpenRouter spend to credits without storing student text. |
+| Monitoring | PostHog (`posthog-js`, `posthog-node`) + Langfuse, with message bodies redacted | Sentry, Datadog | Product analytics, performance tracking, and LLM cost tracing without storing student text. |
 
 ## Data model
 

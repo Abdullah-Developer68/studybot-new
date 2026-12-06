@@ -36,8 +36,8 @@ The reasons and alternatives for each choice are in the "Stack choices" table in
 | Vector search | Postgres `pgvector` with an HNSW index (1536-dimension embeddings) | — | Planned |
 | Auth | Better Auth (Drizzle adapter, sessions in Postgres) | — | Planned |
 | Rate limits and cache | Upstash Redis (`@upstash/ratelimit`) | — | Planned |
-| Background jobs | Trigger.dev | — | Planned |
-| File storage | Cloudflare R2 (presigned PUT and GET) | — | Planned |
+| Background jobs | Upstash QStash (`@upstash/qstash`), delivering queued jobs and crons to Next.js Route Handlers | — | Planned |
+| File storage | Supabase Storage (`@supabase/supabase-js`, private bucket with signed upload and download URLs) | — | Planned |
 
 ## AI
 
@@ -45,8 +45,8 @@ The reasons and alternatives for each choice are in the "Stack choices" table in
 | --- | --- | --- | --- |
 | Streaming | Vercel AI SDK (`ai`, `@ai-sdk/react`: `streamText`, `useChat`) | 7.0.184 / 4.0.189 | Installed |
 | LLM gateway | OpenRouter (`@openrouter/ai-sdk-provider`), with zero-data-retention routing | 3.1.0 | Installed |
-| Web search tool | Tavily | — | Planned |
-| File parsing | Docling (PDF, DOCX, PPTX, XLSX), run in a worker | — | Planned |
+| Web search | OpenRouter built-in web search (`:online` / `openrouter:web_search` via `@openrouter/ai-sdk-provider`) | 3.1.0 | Installed |
+| File parsing | TypeScript parsers (`unpdf` for PDF, `mammoth` for DOCX, `xlsx` for spreadsheets) | — | Planned |
 | AI detection | ZeroGPT Business API (`detectText`, pay as you go) | — | Planned |
 | Humanizer | Our own rewrite pipeline through OpenRouter | — | Planned |
 
@@ -54,8 +54,8 @@ The reasons and alternatives for each choice are in the "Stack choices" table in
 
 | Area | Tool | Status |
 | --- | --- | --- |
-| Template import | Docling (PDF) and Pandoc (DOCX) to Markdown | Planned |
-| Export | Pandoc for Word, Typst for PDF | Planned |
+| Template import | `unpdf` (PDF) and `mammoth` (DOCX) to Markdown | Planned |
+| Export | `docx` + `marked` for Word, `@react-pdf/renderer` for PDF | Planned |
 
 ## Payments
 
@@ -70,7 +70,7 @@ Polar pays sellers through Stripe Connect Express. Confirm Pakistan is on [Polar
 
 | Area | Tool | Status |
 | --- | --- | --- |
-| Errors | Sentry, with message text redacted | Planned |
+| Analytics and performance | PostHog (`posthog-js`, `posthog-node`), with message text redacted | Planned |
 | LLM tracing and cost | Langfuse, with message text redacted | Planned |
 
 ## Tooling
