@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useIsMobile } from "@/hooks/use-media-query"
 import { useComposerActions, useIsCreateSkillOpen } from "@/zustand/stores/composer-store"
 import { useSkillsActions } from "@/zustand/stores/skills-store"
+import { useScrollbar } from "@/hooks/use-scrollbar"
 
 // Fixed id is safe because only one dialog mounts at a time
 const FORM_ID = "create-skill-form"
@@ -45,6 +46,7 @@ export function CreateSkillDialog() {
     if (!next) createSkillClosed()
   }
 
+  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>()
   const form = <CreateSkillForm />
   const actions = (
     <>
@@ -80,7 +82,10 @@ export function CreateSkillDialog() {
               </Button>
             </DrawerClose>
           </DrawerHeader>
-          <div className="overflow-y-auto px-4 py-4">{form}</div>
+          <div ref={attachScroll} className="scrollbar-none overflow-y-auto px-4 py-4">
+            {form}
+          </div>
+          {scrollbar}
           <DrawerFooter className="flex-row gap-2 border-t border-border px-4 pt-4">
             {actions}
           </DrawerFooter>

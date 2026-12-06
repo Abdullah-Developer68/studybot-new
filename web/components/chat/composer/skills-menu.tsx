@@ -10,6 +10,7 @@ import {
   useSkillMatches,
 } from "@/zustand/stores/composer-store"
 import { useSkill } from "@/zustand/stores/skills-store"
+import { useScrollbar } from "@/hooks/use-scrollbar"
 
 // Fixed ids are safe because only one chat input is on screen
 export const SKILLS_MENU_ID = "skills-menu"
@@ -22,18 +23,21 @@ const optionDescription = "block truncate text-xs leading-4 text-muted-foregroun
 export function SkillsMenu({ className }: { className?: string }) {
   const matches = useSkillMatches()
 
+  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>()
+
   return (
     <div
       className={cn(
-        "flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[0_16px_40px_-12px_rgb(0_0_0/0.25)] dark:shadow-[0_16px_40px_-12px_rgb(0_0_0/0.8)]",
+        "relative flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[0_16px_40px_-12px_rgb(0_0_0/0.25)] dark:shadow-[0_16px_40px_-12px_rgb(0_0_0/0.8)]",
         className
       )}
     >
       <div
+        ref={attachScroll}
         id={SKILLS_MENU_ID}
         role="listbox"
         aria-label="Skills"
-        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5"
+        className="scrollbar-none flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5"
       >
         <SkillOption optionId={CREATE_SKILL_OPTION}>
           <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
@@ -57,6 +61,8 @@ export function SkillsMenu({ className }: { className?: string }) {
           </p>
         )}
       </div>
+
+      {scrollbar}
 
       <div className="mx-1.5 flex items-center justify-between border-t border-border px-1 py-2 text-xs text-muted-foreground">
         <span>Type after / to filter</span>

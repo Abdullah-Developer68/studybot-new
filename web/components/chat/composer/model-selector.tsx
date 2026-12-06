@@ -43,6 +43,7 @@ import {
   useVisibleModels,
 } from "@/zustand/stores/models-store"
 import { ProviderLogo } from "@/components/global/brand"
+import { useScrollbar } from "@/hooks/use-scrollbar"
 
 const capabilityMeta: Record<Capability, { label: string; Icon: typeof EyeIcon }> = {
   images: { label: "Images", Icon: EyeIcon },
@@ -109,6 +110,8 @@ function ModelPicker() {
   const list = useVisibleModels()
   const providers = useProviders()
   const { pickerSearched } = useModelsActions()
+  const [attachRailScroll, railScrollbar] = useScrollbar<HTMLElement>()
+  const [attachListScroll, listScrollbar] = useScrollbar<HTMLDivElement>()
 
   return (
     <div
@@ -149,10 +152,11 @@ function ModelPicker() {
         </Button>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <nav
+          ref={attachRailScroll}
           aria-label="Providers"
-          className="flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border py-2"
+          className="scrollbar-none flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border py-2"
         >
           <RailItem filter="favourites">
             <StarIcon className="size-[18px] fill-current" strokeWidth={1.75} />
@@ -164,11 +168,13 @@ function ModelPicker() {
             </RailItem>
           ))}
         </nav>
+        {railScrollbar}
 
         <div
+          ref={attachListScroll}
           role="listbox"
           aria-label="Models"
-          className="flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
+          className="scrollbar-none flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
         >
           <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
             {heading}
@@ -182,6 +188,7 @@ function ModelPicker() {
             </p>
           )}
         </div>
+        {listScrollbar}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">

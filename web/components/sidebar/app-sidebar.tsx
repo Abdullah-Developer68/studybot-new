@@ -44,6 +44,7 @@ import { StudyBotMark } from "@/components/global/brand"
 import { ChatSearch } from "./chat-search"
 import { ThemeToggle } from "@/components/global/theme-toggle"
 import { Threads } from "./threads"
+import { useScrollbar } from "@/hooks/use-scrollbar"
 
 const modes = [
   { value: "chat", label: "Chat", Icon: MessageSquareIcon },
@@ -96,8 +97,10 @@ export function AppSidebar() {
 
 // Full sidebar content shared by the desktop column and the sheet
 function SidebarPanel({ inSheet = false }: { inSheet?: boolean }) {
+  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>()
+
   return (
-    <div className="flex h-full w-full min-w-0 flex-col gap-3 p-3">
+    <div className="relative flex h-full w-full min-w-0 flex-col gap-3 p-3">
       <div className="flex h-9 items-center justify-between pr-0.5 pl-1.5">
         <div className="flex items-center gap-[9px]">
           <StudyBotMark />
@@ -113,9 +116,13 @@ function SidebarPanel({ inSheet = false }: { inSheet?: boolean }) {
       <NewChatButton />
       <Separator className="my-0.5" />
 
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
+      <div
+        ref={attachScroll}
+        className="scrollbar-none -mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1"
+      >
         <Threads className="flex-1" />
       </div>
+      {scrollbar}
 
       {inSheet && <Separator />}
       <AccountButton inSheet={inSheet} />

@@ -5,6 +5,7 @@ import { ArrowUpIcon, BoxIcon, GlobeIcon, PlusIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useIsMobile } from "@/hooks/use-media-query"
+import { useScrollbar } from "@/hooks/use-scrollbar"
 import { cn } from "@/lib/utils"
 import {
   CREATE_SKILL_OPTION,
@@ -27,6 +28,7 @@ import { SKILLS_MENU_ID, SkillsMenu, skillOptionDomId } from "./skills-menu"
 // Opens the menu downwards on desktop new-chat where the input sits mid-page.
 export function ChatInput({ className }: { className?: string }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [attachTextScroll, textScrollbar] = useScrollbar<HTMLTextAreaElement>()
   const isMobile = useIsMobile()
   const isNewChat = useActiveConversation() === null
   const text = useComposerText()
@@ -99,7 +101,7 @@ export function ChatInput({ className }: { className?: string }) {
           if (event.target === event.currentTarget) textareaRef.current?.focus()
         }}
       >
-        <div className="flex items-start gap-1.5">
+        <div className="relative flex items-start gap-1.5">
           {skill && (
             <span className="mt-1 ml-1.5 inline-flex h-6 shrink-0 items-center gap-1.5 text-sm font-medium text-skill">
               <BoxIcon className="size-4" strokeWidth={1.75} />
@@ -118,7 +120,10 @@ export function ChatInput({ className }: { className?: string }) {
             </span>
           )}
           <Textarea
-            ref={textareaRef}
+            ref={(node) => {
+              textareaRef.current = node
+              attachTextScroll(node)
+            }}
             rows={1}
             value={text}
             onChange={(event) => actions.textChanged(event.target.value)}
@@ -137,10 +142,11 @@ export function ChatInput({ className }: { className?: string }) {
             aria-autocomplete="list"
             aria-activedescendant={menuOpen ? skillOptionDomId(highlighted) : undefined}
             className={cn(
-              "max-h-48 flex-1 resize-none rounded-none border-0 bg-transparent px-1.5 py-1 text-sm leading-normal shadow-none placeholder:text-muted-foreground focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent",
+              "scrollbar-none max-h-48 flex-1 resize-none rounded-none border-0 bg-transparent px-1.5 py-1 text-sm leading-normal shadow-none placeholder:text-muted-foreground focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent",
               isNewChat ? "min-h-14" : "min-h-11"
             )}
           />
+          {textScrollbar}
         </div>
 
         <div className="mt-1 flex items-center gap-1.5">

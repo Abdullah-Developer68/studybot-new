@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useAttachment, useMessage } from "@/zustand/stores/conversation-store"
+import { useScrollbar } from "@/hooks/use-scrollbar"
 
 export function FileChip({ id }: { id: string }) {
   const file = useAttachment(id)
@@ -121,11 +122,16 @@ export function AnswerTable({
   children: React.ReactNode
   className?: string
 }) {
+  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>()
+
   return (
-    <div className={cn("overflow-x-auto rounded-md border border-border", className)}>
-      <table className="w-full min-w-[420px] border-collapse text-[13px] [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-3 [&_td]:py-[9px] [&_td:first-child]:font-medium [&_th]:px-3 [&_th]:py-[9px] [&_th]:font-medium [&_thead]:bg-background [&_thead]:text-left [&_thead]:text-muted-foreground">
-        {children}
-      </table>
+    <div className={cn("relative", className)}>
+      <div ref={attachScroll} className="scrollbar-none overflow-x-auto rounded-md border border-border">
+        <table className="w-full min-w-[420px] border-collapse text-[13px] [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-3 [&_td]:py-[9px] [&_td:first-child]:font-medium [&_th]:px-3 [&_th]:py-[9px] [&_th]:font-medium [&_thead]:bg-background [&_thead]:text-left [&_thead]:text-muted-foreground">
+          {children}
+        </table>
+      </div>
+      {scrollbar}
     </div>
   )
 }

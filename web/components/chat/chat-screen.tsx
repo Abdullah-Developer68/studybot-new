@@ -7,6 +7,7 @@ import { ChatDisclaimer, ChatGreeting, ChatSuggestions } from "./new-chat/chat-e
 import { ChatHeader } from "./chat-header"
 import { ChatInput } from "./composer/chat-input"
 import { AnswerTable, AssistantMessage, UserMessage } from "./conversation/chat-messages"
+import { useScrollbar } from "@/hooks/use-scrollbar"
 
 // Main chat layout: sidebar, header, and either a chat or the new-chat view
 export function ChatScreen() {
@@ -16,7 +17,7 @@ export function ChatScreen() {
     <div className="flex h-dvh overflow-hidden bg-background">
       <AppSidebar />
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-card sm:my-2 sm:mr-2 sm:rounded-lg sm:border sm:border-border">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-card sm:my-2 sm:mr-2 sm:rounded-lg sm:border sm:border-border">
         <ChatHeader />
         {
           // Key resets scroll when switching chats
@@ -29,10 +30,11 @@ export function ChatScreen() {
 
 function Conversation() {
   const messages = useMessages()
+  const [attachScroll, scrollbar] = useScrollbar<HTMLElement>()
 
   return (
     <>
-      <section className="min-h-0 flex-1 overflow-y-auto">
+      <section ref={attachScroll} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[768px] flex-col gap-7 px-4 pt-6 pb-8 sm:px-6 sm:pt-9">
           {messages.map((message) =>
             message.role === "user" ? (
@@ -45,6 +47,7 @@ function Conversation() {
           )}
         </div>
       </section>
+      {scrollbar}
 
       <div className="shrink-0 bg-linear-to-b from-transparent to-card to-30% px-3 pt-2 pb-3 sm:px-6 sm:pt-3 sm:pb-5">
         <ChatInput className="mx-auto w-full max-w-[720px]" />
@@ -99,9 +102,14 @@ function SampleAnswer() {
 
 // On phones, the input sits at the bottom below the suggestions
 function NewChat() {
+  const [attachScroll, scrollbar] = useScrollbar<HTMLElement>()
+
   return (
     <>
-      <section className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 sm:px-6">
+      <section
+        ref={attachScroll}
+        className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3 sm:px-6"
+      >
         <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-7 pt-8 sm:justify-center sm:pb-10">
           <span className="flex-1 sm:hidden" />
           <ChatGreeting />
@@ -115,6 +123,7 @@ function NewChat() {
           <span className="flex-1 sm:hidden" />
         </div>
       </section>
+      {scrollbar}
       <div className="hidden shrink-0 px-6 pb-4 sm:block">
         <ChatDisclaimer />
       </div>
