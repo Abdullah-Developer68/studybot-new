@@ -1,23 +1,39 @@
-"use client"
+"use client";
 
 import {
   FileTextIcon,
   LightbulbIcon,
   ListChecksIcon,
   PencilLineIcon,
-} from "lucide-react"
-import { useUser } from "@/zustand/stores/user-store"
-import { StudyBotMark } from "@/components/global/brand"
+} from "lucide-react";
+import { useUser } from "@/zustand/stores/user-store";
+import { StudyBotMark } from "@/components/global/brand";
 
 const suggestions = [
-  { title: "Summarise a lecture", description: "Upload slides, get key points to revise.", Icon: FileTextIcon },
-  { title: "Explain a concept", description: "Step by step, at your level.", Icon: LightbulbIcon },
-  { title: "Quiz me", description: "Practice questions from your notes.", Icon: ListChecksIcon },
-  { title: "Outline an essay", description: "Turn a prompt into a plan in Write.", Icon: PencilLineIcon },
-]
+  {
+    title: "Summarise a lecture",
+    description: "Upload slides, get key points to revise.",
+    Icon: FileTextIcon,
+  },
+  {
+    title: "Explain a concept",
+    description: "Step by step, at your level.",
+    Icon: LightbulbIcon,
+  },
+  {
+    title: "Quiz me",
+    description: "Practice questions from your notes.",
+    Icon: ListChecksIcon,
+  },
+  {
+    title: "Outline an essay",
+    description: "Turn a prompt into a plan in Write.",
+    Icon: PencilLineIcon,
+  },
+];
 
 export function ChatGreeting() {
-  const { firstName } = useUser()
+  const { firstName } = useUser();
 
   return (
     <div className="flex flex-col items-center gap-3.5 text-center">
@@ -32,7 +48,7 @@ export function ChatGreeting() {
         </p>
       </div>
     </div>
-  )
+  );
 }
 
 // Starter prompts: cards on desktop, list on phones
@@ -57,13 +73,14 @@ export function ChatSuggestions() {
         </button>
       ))}
     </div>
-  )
+  );
 }
 
 export function ChatDisclaimer() {
   return (
     <p className="text-center text-xs text-muted-foreground">
-      StudyBot can make mistakes. Check important facts against your course materials.
+      StudyBot can make mistakes. Check important facts against your course
+      materials.
     </p>
-  )
+  );
 }

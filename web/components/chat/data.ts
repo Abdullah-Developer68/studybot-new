@@ -1,9 +1,9 @@
 // Sample data from the StudyBot designs. Replace once the backend is ready.
 
-import type { Conversation, ThreadGroup } from "@/types/chat"
-import type { Model, Provider } from "@/types/model"
-import type { Skill } from "@/types/skill"
-import type { User } from "@/types/user"
+import type { Conversation, ThreadGroup } from "@/types/chat";
+import type { Model, Provider } from "@/types/model";
+import type { Skill } from "@/types/skill";
+import type { User } from "@/types/user";
 
 export const threadGroups: ThreadGroup[] = [
   {
@@ -32,7 +32,7 @@ export const threadGroups: ThreadGroup[] = [
       { id: "t11", title: "French revolution timeline" },
     ],
   },
-]
+];
 
 export const skills: Skill[] = [
   {
@@ -65,7 +65,7 @@ export const skills: Skill[] = [
     description: "Argument, structure and clarity notes",
     command: "feedback",
   },
-]
+];
 
 export const providers: Provider[] = [
   { id: "openai", name: "OpenAI" },
@@ -75,7 +75,7 @@ export const providers: Provider[] = [
   { id: "deepseek", name: "DeepSeek" },
   { id: "mistral", name: "Mistral" },
   { id: "qwen", name: "Qwen" },
-]
+];
 
 export const models: Model[] = [
   {
@@ -143,7 +143,7 @@ export const models: Model[] = [
     capabilities: ["web"],
     locked: true,
   },
-]
+];
 
 export const sampleConversation: Conversation = {
   course: "BIO 210",
@@ -154,13 +154,23 @@ export const sampleConversation: Conversation = {
       role: "user",
       text: "Using my lecture slides, compare mitosis and meiosis. Keep it short enough to revise from before Thursday's quiz.",
       attachments: [
-        { id: "a1", name: "Week 6 — Cell division.pdf", kind: "pdf", meta: "PDF · 24 pages" },
-        { id: "a2", name: "My lecture notes.docx", kind: "docx", meta: "DOCX · 3 pages" },
+        {
+          id: "a1",
+          name: "Week 6 — Cell division.pdf",
+          kind: "pdf",
+          meta: "PDF · 24 pages",
+        },
+        {
+          id: "a2",
+          name: "My lecture notes.docx",
+          kind: "docx",
+          meta: "DOCX · 3 pages",
+        },
       ],
     },
     { id: "m2", role: "assistant", meta: "GPT-6 Luna · 2 sources · Humanized" },
   ],
-}
+};
 
 export const user: User = {
   name: "Sara Malik",
@@ -168,4 +178,4 @@ export const user: User = {
   email: "sara@uni.edu",
   initials: "SM",
   plan: "Pro",
-}
+};

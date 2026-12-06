@@ -6,26 +6,26 @@ export type ProviderId =
   | "deepseek"
   | "mistral"
   | "qwen"
-  | "grok"
+  | "grok";
 
 export type Provider = {
-  id: ProviderId
-  name: string
-}
+  id: ProviderId;
+  name: string;
+};
 // Its a placeholder capabilites will be shared by open router.
-export type Capability = "images" | "reasoning" | "web"
+export type Capability = "images" | "reasoning" | "web";
 
 export type Model = {
-  id: string
-  name: string
-  provider: ProviderId
-  description: string
+  id: string;
+  name: string;
+  provider: ProviderId;
+  description: string;
   // 1 = fewest credits, 3 = most
-  cost: 1 | 2 | 3
-  favourite: boolean
-  capabilities: Capability[]
+  cost: 1 | 2 | 3;
+  favourite: boolean;
+  capabilities: Capability[];
   // Needs the Max plan
-  locked?: boolean
-}
+  locked?: boolean;
+};
 
-export type PickerFilter = "favourites" | ProviderId
+export type PickerFilter = "favourites" | ProviderId;

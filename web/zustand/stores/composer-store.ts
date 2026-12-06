@@ -1,37 +1,38 @@
-import { create } from "zustand"
-import type { Skill } from "@/types/skill"
-import { useSkill, useSkills } from "./skills-store"
+import { create } from "zustand";
+import type { Skill } from "@/types/skill";
+import { useSkill, useSkills } from "./skills-store";
 
 // Id for the "Create skill" row at the top of the skills menu
-export const CREATE_SKILL_OPTION = "create-skill"
+export const CREATE_SKILL_OPTION = "create-skill";
 
 type ComposerStore = {
-  text: string
-  pickedSkillId: string | null
-  isWebSearchOn: boolean
+  text: string;
+  pickedSkillId: string | null;
+  isWebSearchOn: boolean;
   // Stays true after Esc so the "/" menu stays closed until the user types
-  isSkillsMenuDismissed: boolean
+  isSkillsMenuDismissed: boolean;
   // Highlighted "/" menu row; null means the first matching skill
-  highlightedOptionId: string | null
-  isCreateSkillOpen: boolean
+  highlightedOptionId: string | null;
+  isCreateSkillOpen: boolean;
   actions: {
-    textChanged: (text: string) => void
-    optionHighlighted: (optionId: string) => void
+    textChanged: (text: string) => void;
+    optionHighlighted: (optionId: string) => void;
     // Runs when the user picks a "/" menu row
-    optionChosen: (optionId: string) => void
-    skillsMenuDismissed: () => void
-    skillRemoved: () => void
-    createSkillClosed: () => void
+    optionChosen: (optionId: string) => void;
+    skillsMenuDismissed: () => void;
+    skillRemoved: () => void;
+    createSkillClosed: () => void;
     // Reopens the "/" menu after saving a new skill
-    skillSaved: () => void
-    webSearchToggled: () => void
-    messageSent: () => void
-  }
-}
+    skillSaved: () => void;
+    webSearchToggled: () => void;
+    messageSent: () => void;
+  };
+};
 
-const slashQueryOf = (text: string) => /^\/(\S*)$/.exec(text)?.[1]
+const slashQueryOf = (text: string) => /^\/(\S*)$/.exec(text)?.[1];
 
-const canSend = (s: ComposerStore) => s.text.trim().length > 0 || s.pickedSkillId !== null
+const canSend = (s: ComposerStore) =>
+  s.text.trim().length > 0 || s.pickedSkillId !== null;
 
 const useComposerStore = create<ComposerStore>()((set) => ({
   text: "",
@@ -48,7 +49,7 @@ const useComposerStore = create<ComposerStore>()((set) => ({
       set(
         optionId === CREATE_SKILL_OPTION
           ? { text: "", isCreateSkillOpen: true }
-          : { text: "", pickedSkillId: optionId }
+          : { text: "", pickedSkillId: optionId },
       ),
     skillsMenuDismissed: () => set({ isSkillsMenuDismissed: true }),
     skillRemoved: () => set({ pickedSkillId: null }),
@@ -61,47 +62,54 @@ const useComposerStore = create<ComposerStore>()((set) => ({
         highlightedOptionId: null,
       }),
     webSearchToggled: () => set((s) => ({ isWebSearchOn: !s.isWebSearchOn })),
-    messageSent: () => set((s) => (canSend(s) ? { text: "", pickedSkillId: null } : s)),
+    messageSent: () =>
+      set((s) => (canSend(s) ? { text: "", pickedSkillId: null } : s)),
   },
-}))
+}));
 
-export const useComposerText = () => useComposerStore((s) => s.text)
-export const useIsWebSearchOn = () => useComposerStore((s) => s.isWebSearchOn)
-export const useIsCreateSkillOpen = () => useComposerStore((s) => s.isCreateSkillOpen)
-export const useCanSend = () => useComposerStore(canSend)
-export const useComposerActions = () => useComposerStore((s) => s.actions)
+export const useComposerText = () => useComposerStore((s) => s.text);
+export const useIsWebSearchOn = () => useComposerStore((s) => s.isWebSearchOn);
+export const useIsCreateSkillOpen = () =>
+  useComposerStore((s) => s.isCreateSkillOpen);
+export const useCanSend = () => useComposerStore(canSend);
+export const useComposerActions = () => useComposerStore((s) => s.actions);
 
-export const usePickedSkill = () => useSkill(useComposerStore((s) => s.pickedSkillId))
+export const usePickedSkill = () =>
+  useSkill(useComposerStore((s) => s.pickedSkillId));
 
 // Text after "/", or undefined when not typing a slash command
-export const useSlashQuery = () => useComposerStore((s) => slashQueryOf(s.text))
+export const useSlashQuery = () =>
+  useComposerStore((s) => slashQueryOf(s.text));
 
 export const useIsSkillsMenuOpen = () =>
   useComposerStore(
     (s) =>
-      slashQueryOf(s.text) !== undefined && !s.isSkillsMenuDismissed && !s.isCreateSkillOpen
-  )
+      slashQueryOf(s.text) !== undefined &&
+      !s.isSkillsMenuDismissed &&
+      !s.isCreateSkillOpen,
+  );
 
 function filterSkills(skills: Skill[], query: string) {
-  const q = query.trim().toLowerCase()
-  if (!q) return skills
+  const q = query.trim().toLowerCase();
+  if (!q) return skills;
   return skills.filter(
-    (s) => s.command.toLowerCase().startsWith(q) || s.name.toLowerCase().includes(q)
-  )
+    (s) =>
+      s.command.toLowerCase().startsWith(q) || s.name.toLowerCase().includes(q),
+  );
 }
 
 export function useSkillMatches() {
-  const skills = useSkills()
-  const query = useSlashQuery() ?? ""
-  return filterSkills(skills, query)
+  const skills = useSkills();
+  const query = useSlashQuery() ?? "";
+  return filterSkills(skills, query);
 }
 
 // Highlighted "/" menu row, defaulting to the first match
 export function useHighlightedOptionId() {
-  const matches = useSkillMatches()
-  const chosen = useComposerStore((s) => s.highlightedOptionId)
+  const matches = useSkillMatches();
+  const chosen = useComposerStore((s) => s.highlightedOptionId);
   if (chosen === CREATE_SKILL_OPTION || matches.some((s) => s.id === chosen)) {
-    return chosen as string
+    return chosen as string;
   }
-  return matches[0]?.id ?? CREATE_SKILL_OPTION
+  return matches[0]?.id ?? CREATE_SKILL_OPTION;
 }

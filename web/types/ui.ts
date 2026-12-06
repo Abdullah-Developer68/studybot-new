@@ -1,1 +1,1 @@
-export type SidebarMode = "chat" | "write" | "templates"
+export type SidebarMode = "chat" | "write" | "templates";

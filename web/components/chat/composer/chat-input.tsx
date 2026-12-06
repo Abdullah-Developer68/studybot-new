@@ -1,12 +1,12 @@
-"use client"
+"use client";
 
-import { useEffect, useRef } from "react"
-import { ArrowUpIcon, BoxIcon, GlobeIcon, PlusIcon, XIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
-import { useIsMobile } from "@/hooks/use-media-query"
-import { useScrollbar } from "@/hooks/use-scrollbar"
-import { cn } from "@/lib/utils"
+import { useEffect, useRef } from "react";
+import { ArrowUpIcon, BoxIcon, GlobeIcon, PlusIcon, XIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { useIsMobile } from "@/hooks/use-media-query";
+import { useScrollbar } from "@/hooks/use-scrollbar";
+import { cn } from "@/lib/utils";
 import {
   CREATE_SKILL_OPTION,
   useCanSend,
@@ -18,68 +18,74 @@ import {
   useIsWebSearchOn,
   usePickedSkill,
   useSkillMatches,
-} from "@/zustand/stores/composer-store"
-import { useActiveConversation } from "@/zustand/stores/conversation-store"
-import { CreateSkillDialog } from "./create-skill-dialog"
-import { ModelSelector } from "./model-selector"
-import { SKILLS_MENU_ID, SkillsMenu, skillOptionDomId } from "./skills-menu"
+} from "@/zustand/stores/composer-store";
+import { useActiveConversation } from "@/zustand/stores/conversation-store";
+import { CreateSkillDialog } from "./create-skill-dialog";
+import { ModelSelector } from "./model-selector";
+import { SKILLS_MENU_ID, SkillsMenu, skillOptionDomId } from "./skills-menu";
 
 // Chat composer with "/" skills menu and skill chips.
 // Opens the menu downwards on desktop new-chat where the input sits mid-page.
 export function ChatInput({ className }: { className?: string }) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const [attachTextScroll, textScrollbar] = useScrollbar<HTMLTextAreaElement>()
-  const isMobile = useIsMobile()
-  const isNewChat = useActiveConversation() === null
-  const text = useComposerText()
-  const skill = usePickedSkill()
-  const webSearch = useIsWebSearchOn()
-  const menuOpen = useIsSkillsMenuOpen()
-  const matches = useSkillMatches()
-  const highlighted = useHighlightedOptionId()
-  const createOpen = useIsCreateSkillOpen()
-  const canSend = useCanSend()
-  const actions = useComposerActions()
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [attachTextScroll, textScrollbar] = useScrollbar<HTMLTextAreaElement>();
+  const isMobile = useIsMobile();
+  const isNewChat = useActiveConversation() === null;
+  const text = useComposerText();
+  const skill = usePickedSkill();
+  const webSearch = useIsWebSearchOn();
+  const menuOpen = useIsSkillsMenuOpen();
+  const matches = useSkillMatches();
+  const highlighted = useHighlightedOptionId();
+  const createOpen = useIsCreateSkillOpen();
+  const canSend = useCanSend();
+  const actions = useComposerActions();
 
-  const menuSide = isNewChat && !isMobile ? "bottom" : "top"
+  const menuSide = isNewChat && !isMobile ? "bottom" : "top";
 
   // Refocus the input after closing the create-skill dialog
-  const wasCreateOpen = useRef(createOpen)
+  const wasCreateOpen = useRef(createOpen);
   useEffect(() => {
-    if (wasCreateOpen.current && !createOpen) textareaRef.current?.focus()
-    wasCreateOpen.current = createOpen
-  }, [createOpen])
+    if (wasCreateOpen.current && !createOpen) textareaRef.current?.focus();
+    wasCreateOpen.current = createOpen;
+  }, [createOpen]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (menuOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault()
-        const options = [CREATE_SKILL_OPTION, ...matches.map((s) => s.id)]
-        const step = event.key === "ArrowDown" ? 1 : -1
-        const next = (options.indexOf(highlighted) + step + options.length) % options.length
-        actions.optionHighlighted(options[next])
-        return
+        event.preventDefault();
+        const options = [CREATE_SKILL_OPTION, ...matches.map((s) => s.id)];
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const next =
+          (options.indexOf(highlighted) + step + options.length) %
+          options.length;
+        actions.optionHighlighted(options[next]);
+        return;
       }
       if (event.key === "Enter") {
-        event.preventDefault()
-        actions.optionChosen(highlighted)
-        return
+        event.preventDefault();
+        actions.optionChosen(highlighted);
+        return;
       }
       if (event.key === "Escape") {
-        event.preventDefault()
-        actions.skillsMenuDismissed()
-        return
+        event.preventDefault();
+        actions.skillsMenuDismissed();
+        return;
       }
     }
     if (event.key === "Backspace" && text === "" && skill) {
-      actions.skillRemoved()
-      return
+      actions.skillRemoved();
+      return;
     }
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      actions.messageSent()
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      actions.messageSent();
     }
-  }
+  };
 
   return (
     <div className={cn("relative", className)}>
@@ -90,7 +96,7 @@ export function ChatInput({ className }: { className?: string }) {
             menuSide === "top"
               ? "bottom-full mb-2 max-h-[min(380px,calc(100dvh-220px))]"
               : "top-full mt-2 max-h-[min(340px,calc(100dvh-460px))]",
-            "min-h-[180px]"
+            "min-h-[180px]",
           )}
         />
       )}
@@ -98,7 +104,8 @@ export function ChatInput({ className }: { className?: string }) {
       <div
         className="rounded-xl border border-input bg-card p-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.15)] transition-colors focus-within:border-ring dark:shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)]"
         onClick={(event) => {
-          if (event.target === event.currentTarget) textareaRef.current?.focus()
+          if (event.target === event.currentTarget)
+            textareaRef.current?.focus();
         }}
       >
         <div className="relative flex items-start gap-1.5">
@@ -110,8 +117,8 @@ export function ChatInput({ className }: { className?: string }) {
                 type="button"
                 aria-label={`Remove ${skill.name}`}
                 onClick={() => {
-                  actions.skillRemoved()
-                  textareaRef.current?.focus()
+                  actions.skillRemoved();
+                  textareaRef.current?.focus();
                 }}
                 className="rounded-sm p-0.5 text-skill/70 hover:bg-skill-tint hover:text-skill"
               >
@@ -121,8 +128,8 @@ export function ChatInput({ className }: { className?: string }) {
           )}
           <Textarea
             ref={(node) => {
-              textareaRef.current = node
-              attachTextScroll(node)
+              textareaRef.current = node;
+              attachTextScroll(node);
             }}
             rows={1}
             value={text}
@@ -140,10 +147,12 @@ export function ChatInput({ className }: { className?: string }) {
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? SKILLS_MENU_ID : undefined}
             aria-autocomplete="list"
-            aria-activedescendant={menuOpen ? skillOptionDomId(highlighted) : undefined}
+            aria-activedescendant={
+              menuOpen ? skillOptionDomId(highlighted) : undefined
+            }
             className={cn(
               "scrollbar-none max-h-48 flex-1 resize-none rounded-none border-0 bg-transparent px-1.5 py-1 text-sm leading-normal shadow-none placeholder:text-muted-foreground focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent",
-              isNewChat ? "min-h-14" : "min-h-11"
+              isNewChat ? "min-h-14" : "min-h-11",
             )}
           />
           {textScrollbar}
@@ -164,7 +173,7 @@ export function ChatInput({ className }: { className?: string }) {
             onClick={actions.webSearchToggled}
             className={cn(
               "h-8 gap-1.5 rounded-full px-3 text-[13px] text-muted-foreground",
-              webSearch && "bg-muted text-foreground"
+              webSearch && "bg-muted text-foreground",
             )}
           >
             <GlobeIcon className="size-3.5" strokeWidth={1.75} />
@@ -190,23 +199,31 @@ export function ChatInput({ className }: { className?: string }) {
         createOpen && <CreateSkillDialog />
       }
     </div>
-  )
+  );
 }
 
 // Ring showing how much of the context window is used
 function ContextMeter() {
-  const value = useActiveConversation()?.contextUsed
-  if (value === undefined) return null
+  const value = useActiveConversation()?.contextUsed;
+  if (value === undefined) return null;
 
-  const r = 6
-  const circumference = 2 * Math.PI * r
+  const r = 6;
+  const circumference = 2 * Math.PI * r;
   return (
     <span
       className="inline-flex h-8 items-center gap-1.5 px-2 font-mono text-xs font-medium text-muted-foreground"
       title={`${value}% of the context window used`}
     >
       <svg viewBox="0 0 16 16" className="size-3.5 -rotate-90" aria-hidden>
-        <circle cx="8" cy="8" r={r} fill="none" stroke="currentColor" strokeOpacity={0.25} strokeWidth={2} />
+        <circle
+          cx="8"
+          cy="8"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity={0.25}
+          strokeWidth={2}
+        />
         <circle
           cx="8"
           cy="8"
@@ -221,5 +238,5 @@ function ContextMeter() {
       </svg>
       {value}%
     </span>
-  )
+  );
 }

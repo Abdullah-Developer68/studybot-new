@@ -1,35 +1,37 @@
-"use client"
+"use client";
 
-import { BoxIcon, PlusIcon } from "lucide-react"
-import { Kbd } from "@/components/ui/kbd"
-import { cn } from "@/lib/utils"
+import { BoxIcon, PlusIcon } from "lucide-react";
+import { Kbd } from "@/components/ui/kbd";
+import { cn } from "@/lib/utils";
 import {
   CREATE_SKILL_OPTION,
   useComposerActions,
   useHighlightedOptionId,
   useSkillMatches,
-} from "@/zustand/stores/composer-store"
-import { useSkill } from "@/zustand/stores/skills-store"
-import { useScrollbar } from "@/hooks/use-scrollbar"
+} from "@/zustand/stores/composer-store";
+import { useSkill } from "@/zustand/stores/skills-store";
+import { useScrollbar } from "@/hooks/use-scrollbar";
 
 // Fixed ids are safe because only one chat input is on screen
-export const SKILLS_MENU_ID = "skills-menu"
-export const skillOptionDomId = (optionId: string) => `${SKILLS_MENU_ID}-${optionId}`
+export const SKILLS_MENU_ID = "skills-menu";
+export const skillOptionDomId = (optionId: string) =>
+  `${SKILLS_MENU_ID}-${optionId}`;
 
-const optionTitle = "block truncate text-[13.5px] leading-[18px] font-medium"
-const optionDescription = "block truncate text-xs leading-4 text-muted-foreground"
+const optionTitle = "block truncate text-[13.5px] leading-[18px] font-medium";
+const optionDescription =
+  "block truncate text-xs leading-4 text-muted-foreground";
 
 // "/" skills menu. "Create skill" is always first, then matching skills.
 export function SkillsMenu({ className }: { className?: string }) {
-  const matches = useSkillMatches()
+  const matches = useSkillMatches();
 
-  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>()
+  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>();
 
   return (
     <div
       className={cn(
         "relative flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[0_16px_40px_-12px_rgb(0_0_0/0.25)] dark:shadow-[0_16px_40px_-12px_rgb(0_0_0/0.8)]",
-        className
+        className,
       )}
     >
       <div
@@ -45,7 +47,9 @@ export function SkillsMenu({ className }: { className?: string }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className={optionTitle}>Create skill</span>
-            <span className={optionDescription}>Save instructions you can reuse with /</span>
+            <span className={optionDescription}>
+              Save instructions you can reuse with /
+            </span>
           </span>
         </SkillOption>
 
@@ -72,7 +76,7 @@ export function SkillsMenu({ className }: { className?: string }) {
         </span>
       </div>
     </div>
-  )
+  );
 }
 
 export function SkillTile({ className }: { className?: string }) {
@@ -80,17 +84,17 @@ export function SkillTile({ className }: { className?: string }) {
     <span
       className={cn(
         "flex size-8 shrink-0 items-center justify-center rounded-md border border-skill-border bg-skill-tint text-skill",
-        className
+        className,
       )}
     >
       <BoxIcon className="size-4" strokeWidth={1.75} />
     </span>
-  )
+  );
 }
 
 function SkillRow({ id }: { id: string }) {
-  const skill = useSkill(id)
-  if (!skill) return null
+  const skill = useSkill(id);
+  if (!skill) return null;
 
   return (
     <SkillOption optionId={id}>
@@ -110,18 +114,18 @@ function SkillRow({ id }: { id: string }) {
         /{skill.command}
       </code>
     </SkillOption>
-  )
+  );
 }
 
 function SkillOption({
   optionId,
   children,
 }: {
-  optionId: string
-  children: React.ReactNode
+  optionId: string;
+  children: React.ReactNode;
 }) {
-  const active = useHighlightedOptionId() === optionId
-  const { optionHighlighted, optionChosen } = useComposerActions()
+  const active = useHighlightedOptionId() === optionId;
+  const { optionHighlighted, optionChosen } = useComposerActions();
 
   return (
     <div
@@ -134,10 +138,10 @@ function SkillOption({
       onClick={() => optionChosen(optionId)}
       className={cn(
         "flex min-h-12 shrink-0 cursor-pointer items-center gap-3 rounded-md px-2 py-1.5",
-        active && "bg-muted"
+        active && "bg-muted",
       )}
     >
       {children}
     </div>
-  )
+  );
 }

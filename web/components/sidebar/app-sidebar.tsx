@@ -1,4 +1,4 @@
-"use client"
+"use client";
 
 import {
   ChevronsUpDownIcon,
@@ -11,55 +11,55 @@ import {
   SearchIcon,
   SettingsIcon,
   XIcon,
-} from "lucide-react"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Kbd } from "@/components/ui/kbd"
-import { Separator } from "@/components/ui/separator"
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetClose,
   SheetContent,
   SheetDescription,
   SheetTitle,
-} from "@/components/ui/sheet"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+} from "@/components/ui/sheet";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
-import type { SidebarMode } from "@/types/ui"
-import { useThreadsActions } from "@/zustand/stores/threads-store"
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import type { SidebarMode } from "@/types/ui";
+import { useThreadsActions } from "@/zustand/stores/threads-store";
 import {
   useExpandSidebar,
   useIsSheetOpen,
   useIsSidebarCollapsed,
   useSidebarMode,
   useUIActions,
-} from "@/zustand/stores/ui-store"
-import { useUser } from "@/zustand/stores/user-store"
-import { StudyBotMark } from "@/components/global/brand"
-import { ChatSearch } from "./chat-search"
-import { ThemeToggle } from "@/components/global/theme-toggle"
-import { Threads } from "./threads"
-import { useScrollbar } from "@/hooks/use-scrollbar"
+} from "@/zustand/stores/ui-store";
+import { useUser } from "@/zustand/stores/user-store";
+import { StudyBotMark } from "@/components/global/brand";
+import { ChatSearch } from "./chat-search";
+import { ThemeToggle } from "@/components/global/theme-toggle";
+import { Threads } from "./threads";
+import { useScrollbar } from "@/hooks/use-scrollbar";
 
 const modes = [
   { value: "chat", label: "Chat", Icon: MessageSquareIcon },
   { value: "write", label: "Write", Icon: PencilLineIcon },
   { value: "templates", label: "Templates", Icon: FilesIcon },
-] as const
+] as const;
 
 // Responsive sidebar:
 // - Desktop: full column that collapses to an icon rail
 // - Tablet: icon rail, full sidebar opens in a sheet
 // - Phone: hidden, opens in a sheet from the header
 export function AppSidebar() {
-  const collapsed = useIsSidebarCollapsed()
-  const sheetOpen = useIsSheetOpen()
-  const { sheetOpened, sheetClosed } = useUIActions()
+  const collapsed = useIsSidebarCollapsed();
+  const sheetOpen = useIsSheetOpen();
+  const { sheetOpened, sheetClosed } = useUIActions();
 
   return (
     <>
@@ -67,13 +67,15 @@ export function AppSidebar() {
         aria-label="Sidebar"
         className={cn(
           "hidden w-[272px] shrink-0 lg:flex",
-          collapsed && "lg:hidden"
+          collapsed && "lg:hidden",
         )}
       >
         <SidebarPanel />
       </aside>
 
-      <SidebarRail className={cn("hidden sm:flex", !collapsed && "lg:hidden")} />
+      <SidebarRail
+        className={cn("hidden sm:flex", !collapsed && "lg:hidden")}
+      />
 
       <Sheet
         open={sheetOpen}
@@ -92,12 +94,12 @@ export function AppSidebar() {
         </SheetContent>
       </Sheet>
     </>
-  )
+  );
 }
 
 // Full sidebar content shared by the desktop column and the sheet
 function SidebarPanel({ inSheet = false }: { inSheet?: boolean }) {
-  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>()
+  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>();
 
   return (
     <div className="relative flex h-full w-full min-w-0 flex-col gap-3 p-3">
@@ -127,11 +129,11 @@ function SidebarPanel({ inSheet = false }: { inSheet?: boolean }) {
       {inSheet && <Separator />}
       <AccountButton inSheet={inSheet} />
     </div>
-  )
+  );
 }
 
 function CollapseButton() {
-  const { sidebarCollapsed } = useUIActions()
+  const { sidebarCollapsed } = useUIActions();
   return (
     <Button
       variant="ghost"
@@ -142,7 +144,7 @@ function CollapseButton() {
     >
       <PanelLeftIcon strokeWidth={1.75} />
     </Button>
-  )
+  );
 }
 
 function SheetHeaderActions() {
@@ -161,40 +163,43 @@ function SheetHeaderActions() {
         </Button>
       </SheetClose>
     </div>
-  )
+  );
 }
 
 function useStartNewChat() {
-  const { newChatStarted } = useThreadsActions()
-  const { sheetClosed } = useUIActions()
+  const { newChatStarted } = useThreadsActions();
+  const { sheetClosed } = useUIActions();
   return () => {
-    newChatStarted()
-    sheetClosed()
-  }
+    newChatStarted();
+    sheetClosed();
+  };
 }
 
 function NewChatButton() {
-  const startNewChat = useStartNewChat()
+  const startNewChat = useStartNewChat();
   return (
-    <Button className="h-9 w-full gap-2 rounded-full text-sm" onClick={startNewChat}>
+    <Button
+      className="h-9 w-full gap-2 rounded-full text-sm"
+      onClick={startNewChat}
+    >
       <PlusIcon strokeWidth={1.75} />
       New chat
     </Button>
-  )
+  );
 }
 
 function useModeToggle() {
-  const mode = useSidebarMode()
-  const { sidebarModeChanged } = useUIActions()
+  const mode = useSidebarMode();
+  const { sidebarModeChanged } = useUIActions();
   // Radix sends "" when clicking the active item; ignore it to keep one mode selected
   const onValueChange = (value: string) => {
-    if (value) sidebarModeChanged(value as SidebarMode)
-  }
-  return { value: mode, onValueChange }
+    if (value) sidebarModeChanged(value as SidebarMode);
+  };
+  return { value: mode, onValueChange };
 }
 
 function ModeToggle() {
-  const toggle = useModeToggle()
+  const toggle = useModeToggle();
 
   return (
     <ToggleGroup
@@ -216,11 +221,11 @@ function ModeToggle() {
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
-  )
+  );
 }
 
 function AccountButton({ inSheet }: { inSheet: boolean }) {
-  const user = useUser()
+  const user = useUser();
 
   return (
     <button
@@ -231,33 +236,43 @@ function AccountButton({ inSheet }: { inSheet: boolean }) {
         {user.initials}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-medium">{user.name}</span>
-        <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+        <span className="block truncate text-[13.5px] font-medium">
+          {user.name}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {user.email}
+        </span>
       </span>
       <Badge variant="outline" className="h-[22px] rounded-full px-2 text-xs">
         {user.plan}
       </Badge>
       {inSheet ? (
-        <SettingsIcon className="size-4 text-muted-foreground" strokeWidth={1.75} />
+        <SettingsIcon
+          className="size-4 text-muted-foreground"
+          strokeWidth={1.75}
+        />
       ) : (
-        <ChevronsUpDownIcon className="size-4 text-muted-foreground" strokeWidth={1.75} />
+        <ChevronsUpDownIcon
+          className="size-4 text-muted-foreground"
+          strokeWidth={1.75}
+        />
       )}
     </button>
-  )
+  );
 }
 
 // Collapsed icon rail (60px wide)
 function SidebarRail({ className }: { className?: string }) {
-  const user = useUser()
-  const modeToggle = useModeToggle()
-  const startNewChat = useStartNewChat()
+  const user = useUser();
+  const modeToggle = useModeToggle();
+  const startNewChat = useStartNewChat();
 
   return (
     <aside
       aria-label="Sidebar"
       className={cn(
         "w-[60px] shrink-0 flex-col items-center gap-1.5 py-3",
-        className
+        className,
       )}
     >
       <StudyBotMark className="mb-1 size-7 rounded-md" />
@@ -323,7 +338,7 @@ function SidebarRail({ className }: { className?: string }) {
         {user.initials}
       </button>
     </aside>
-  )
+  );
 }
 
 // Icon button in the rail; clicking opens the full sidebar
@@ -331,10 +346,10 @@ function RailButton({
   label,
   children,
 }: {
-  label: string
-  children: React.ReactNode
+  label: string;
+  children: React.ReactNode;
 }) {
-  const expandSidebar = useExpandSidebar()
+  const expandSidebar = useExpandSidebar();
 
   return (
     <Tooltip>
@@ -351,5 +366,5 @@ function RailButton({
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
-  )
+  );
 }

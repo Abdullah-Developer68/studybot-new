@@ -1,8 +1,8 @@
-"use client"
+"use client";
 
-import { useId, useState } from "react"
-import { BoxIcon, XIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useId, useState } from "react";
+import { BoxIcon, XIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -11,7 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from "@/components/ui/dialog";
 import {
   Drawer,
   DrawerClose,
@@ -20,34 +20,37 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
-} from "@/components/ui/drawer"
+} from "@/components/ui/drawer";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@/components/ui/input-group"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { useIsMobile } from "@/hooks/use-media-query"
-import { useComposerActions, useIsCreateSkillOpen } from "@/zustand/stores/composer-store"
-import { useSkillsActions } from "@/zustand/stores/skills-store"
-import { useScrollbar } from "@/hooks/use-scrollbar"
+} from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useIsMobile } from "@/hooks/use-media-query";
+import {
+  useComposerActions,
+  useIsCreateSkillOpen,
+} from "@/zustand/stores/composer-store";
+import { useSkillsActions } from "@/zustand/stores/skills-store";
+import { useScrollbar } from "@/hooks/use-scrollbar";
 
 // Fixed id is safe because only one dialog mounts at a time
-const FORM_ID = "create-skill-form"
+const FORM_ID = "create-skill-form";
 
 // Dialog on desktop, bottom drawer on phones.
 // Mount only while open so the form resets each time.
 export function CreateSkillDialog() {
-  const isMobile = useIsMobile()
-  const open = useIsCreateSkillOpen()
-  const { createSkillClosed } = useComposerActions()
+  const isMobile = useIsMobile();
+  const open = useIsCreateSkillOpen();
+  const { createSkillClosed } = useComposerActions();
   const onOpenChange = (next: boolean) => {
-    if (!next) createSkillClosed()
-  }
+    if (!next) createSkillClosed();
+  };
 
-  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>()
-  const form = <CreateSkillForm />
+  const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>();
+  const form = <CreateSkillForm />;
   const actions = (
     <>
       <Button
@@ -66,23 +69,35 @@ export function CreateSkillDialog() {
         Save skill
       </Button>
     </>
-  )
-  const description = "Save instructions you can reuse with / in any chat."
+  );
+  const description = "Save instructions you can reuse with / in any chat.";
 
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
         <DrawerContent className="bg-card">
           <DrawerHeader className="flex-row items-center justify-between border-b border-border py-2 pr-3 pl-5 text-left!">
-            <DrawerTitle className="text-base font-medium">Create skill</DrawerTitle>
-            <DrawerDescription className="sr-only">{description}</DrawerDescription>
+            <DrawerTitle className="text-base font-medium">
+              Create skill
+            </DrawerTitle>
+            <DrawerDescription className="sr-only">
+              {description}
+            </DrawerDescription>
             <DrawerClose asChild>
-              <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Close">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground"
+                aria-label="Close"
+              >
                 <XIcon strokeWidth={1.75} />
               </Button>
             </DrawerClose>
           </DrawerHeader>
-          <div ref={attachScroll} className="scrollbar-none overflow-y-auto px-4 py-4">
+          <div
+            ref={attachScroll}
+            className="scrollbar-none overflow-y-auto px-4 py-4"
+          >
             {form}
           </div>
           {scrollbar}
@@ -91,7 +106,7 @@ export function CreateSkillDialog() {
           </DrawerFooter>
         </DrawerContent>
       </Drawer>
-    )
+    );
   }
 
   return (
@@ -101,10 +116,19 @@ export function CreateSkillDialog() {
         className="gap-0 overflow-hidden rounded-lg border border-border bg-card p-0 ring-0 sm:max-w-[520px]"
       >
         <DialogHeader className="flex-row items-center justify-between border-b border-border py-3 pr-3 pl-5">
-          <DialogTitle className="text-base font-medium">Create skill</DialogTitle>
-          <DialogDescription className="sr-only">{description}</DialogDescription>
+          <DialogTitle className="text-base font-medium">
+            Create skill
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {description}
+          </DialogDescription>
           <DialogClose asChild>
-            <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Close">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground"
+              aria-label="Close"
+            >
               <XIcon strokeWidth={1.75} />
             </Button>
           </DialogClose>
@@ -115,35 +139,38 @@ export function CreateSkillDialog() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
+  );
 }
 
 function CreateSkillForm() {
-  const { skillCreated } = useSkillsActions()
-  const { skillSaved } = useComposerActions()
-  const [name, setName] = useState("")
-  const [command, setCommand] = useState("")
-  const [instructions, setInstructions] = useState("")
-  const fieldId = useId()
-  const slug = command || "command"
+  const { skillCreated } = useSkillsActions();
+  const { skillSaved } = useComposerActions();
+  const [name, setName] = useState("");
+  const [command, setCommand] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const fieldId = useId();
+  const slug = command || "command";
 
   return (
     <form
       id={FORM_ID}
       className="flex flex-col gap-4"
       onSubmit={(event) => {
-        event.preventDefault()
-        if (!name.trim() || !command.trim()) return
+        event.preventDefault();
+        if (!name.trim() || !command.trim()) return;
         skillCreated({
           name: name.trim(),
           command: command.trim(),
           instructions: instructions.trim(),
-        })
-        skillSaved()
+        });
+        skillSaved();
       }}
     >
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${fieldId}-name`} className="text-[13px] font-normal text-muted-foreground">
+        <Label
+          htmlFor={`${fieldId}-name`}
+          className="text-[13px] font-normal text-muted-foreground"
+        >
           Name
         </Label>
         <InputGroup className="h-10 rounded-md border-input bg-card dark:bg-card">
@@ -163,17 +190,24 @@ function CreateSkillForm() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${fieldId}-command`} className="text-[13px] font-normal text-muted-foreground">
+        <Label
+          htmlFor={`${fieldId}-command`}
+          className="text-[13px] font-normal text-muted-foreground"
+        >
           Command
         </Label>
         <InputGroup className="h-10 rounded-md border-input bg-card dark:bg-card">
-          <InputGroupAddon className="pl-3 text-sm text-muted-foreground">/</InputGroupAddon>
+          <InputGroupAddon className="pl-3 text-sm text-muted-foreground">
+            /
+          </InputGroupAddon>
           <InputGroupInput
             id={`${fieldId}-command`}
             required
             value={command}
             onChange={(event) =>
-              setCommand(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+              setCommand(
+                event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
+              )
             }
             placeholder="summarise"
             className="text-sm"
@@ -182,7 +216,10 @@ function CreateSkillForm() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${fieldId}-instructions`} className="text-[13px] font-normal text-muted-foreground">
+        <Label
+          htmlFor={`${fieldId}-instructions`}
+          className="text-[13px] font-normal text-muted-foreground"
+        >
           Instructions
         </Label>
         <Textarea
@@ -197,5 +234,5 @@ function CreateSkillForm() {
         </p>
       </div>
     </form>
-  )
+  );
 }

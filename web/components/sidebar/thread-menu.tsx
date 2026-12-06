@@ -1,4 +1,4 @@
-"use client"
+"use client";
 
 import {
   EllipsisVerticalIcon,
@@ -6,7 +6,7 @@ import {
   PinIcon,
   ShareIcon,
   Trash2Icon,
-} from "lucide-react"
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,22 +14,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
-import { useThreadTitle } from "@/zustand/stores/threads-store"
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import { useThreadTitle } from "@/zustand/stores/threads-store";
 
 const itemClass =
-  "h-8 gap-2 rounded-sm px-2 text-[13.5px] [&_svg:not([class*='text-'])]:text-muted-foreground"
+  "h-8 gap-2 rounded-sm px-2 text-[13.5px] [&_svg:not([class*='text-'])]:text-muted-foreground";
 
 // Dropdown menu for each chat in the sidebar
 export function ThreadMenu({
   threadId,
   className,
 }: {
-  threadId: string
-  className?: string
+  threadId: string;
+  className?: string;
 }) {
-  const threadTitle = useThreadTitle(threadId)
+  const threadTitle = useThreadTitle(threadId);
 
   return (
     <DropdownMenu>
@@ -37,7 +37,7 @@ export function ThreadMenu({
         aria-label={`Options for ${threadTitle}`}
         className={cn(
           "flex size-6 shrink-0 items-center justify-center rounded-sm text-faint outline-none hover:bg-input hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-input data-[state=open]:text-foreground",
-          className
+          className,
         )}
       >
         <EllipsisVerticalIcon className="size-4" strokeWidth={1.75} />
@@ -69,5 +69,5 @@ export function ThreadMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
+  );
 }

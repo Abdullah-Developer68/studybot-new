@@ -1,4 +1,4 @@
-"use client"
+"use client";
 
 import {
   CheckIcon,
@@ -12,23 +12,23 @@ import {
   SearchIcon,
   SparklesIcon,
   StarIcon,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Drawer,
   DrawerContent,
   DrawerDescription,
   DrawerTitle,
   DrawerTrigger,
-} from "@/components/ui/drawer"
+} from "@/components/ui/drawer";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover"
-import { useIsMobile } from "@/hooks/use-media-query"
-import { cn } from "@/lib/utils"
-import type { Capability, PickerFilter } from "@/types/model"
+} from "@/components/ui/popover";
+import { useIsMobile } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
+import type { Capability, PickerFilter } from "@/types/model";
 import {
   useIsModelSelected,
   useIsPickerFilterActive,
@@ -41,23 +41,27 @@ import {
   useProviders,
   useSelectedModel,
   useVisibleModels,
-} from "@/zustand/stores/models-store"
-import { ProviderLogo } from "@/components/global/brand"
-import { useScrollbar } from "@/hooks/use-scrollbar"
+} from "@/zustand/stores/models-store";
+import { ProviderLogo } from "@/components/global/brand";
+import { useScrollbar } from "@/hooks/use-scrollbar";
 
-const capabilityMeta: Record<Capability, { label: string; Icon: typeof EyeIcon }> = {
+const capabilityMeta: Record<
+  Capability,
+  { label: string; Icon: typeof EyeIcon }
+> = {
   images: { label: "Images", Icon: EyeIcon },
   reasoning: { label: "Reasoning", Icon: LightbulbIcon },
   web: { label: "Web", Icon: GlobeIcon },
-}
+};
 
 // Model button and picker (popover on desktop, bottom drawer on phones)
 export function ModelSelector() {
-  const isMobile = useIsMobile()
-  const selected = useSelectedModel()
-  const open = useIsPickerOpen()
-  const { pickerOpened, pickerClosed } = useModelsActions()
-  const onOpenChange = (next: boolean) => (next ? pickerOpened() : pickerClosed())
+  const isMobile = useIsMobile();
+  const selected = useSelectedModel();
+  const open = useIsPickerOpen();
+  const { pickerOpened, pickerClosed } = useModelsActions();
+  const onOpenChange = (next: boolean) =>
+    next ? pickerOpened() : pickerClosed();
 
   const trigger = (
     <Button
@@ -68,9 +72,9 @@ export function ModelSelector() {
       {selected.name}
       <ChevronDownIcon className="size-3.5" strokeWidth={1.75} />
     </Button>
-  )
+  );
 
-  const panel = <ModelPicker />
+  const panel = <ModelPicker />;
 
   if (isMobile) {
     return (
@@ -84,7 +88,7 @@ export function ModelSelector() {
           {panel}
         </DrawerContent>
       </Drawer>
-    )
+    );
   }
 
   return (
@@ -100,24 +104,24 @@ export function ModelSelector() {
         {panel}
       </PopoverContent>
     </Popover>
-  )
+  );
 }
 
 function ModelPicker() {
-  const isMobile = useIsMobile()
-  const query = usePickerQuery()
-  const heading = usePickerHeading()
-  const list = useVisibleModels()
-  const providers = useProviders()
-  const { pickerSearched } = useModelsActions()
-  const [attachRailScroll, railScrollbar] = useScrollbar<HTMLElement>()
-  const [attachListScroll, listScrollbar] = useScrollbar<HTMLDivElement>()
+  const isMobile = useIsMobile();
+  const query = usePickerQuery();
+  const heading = usePickerHeading();
+  const list = useVisibleModels();
+  const providers = useProviders();
+  const { pickerSearched } = useModelsActions();
+  const [attachRailScroll, railScrollbar] = useScrollbar<HTMLElement>();
+  const [attachListScroll, listScrollbar] = useScrollbar<HTMLDivElement>();
 
   return (
     <div
       className={cn(
         "flex min-h-0 flex-col text-foreground",
-        isMobile ? "max-h-[calc(85vh-24px)]" : "max-h-[min(640px,70vh)]"
+        isMobile ? "max-h-[calc(85vh-24px)]" : "max-h-[min(640px,70vh)]",
       )}
     >
       <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3.5">
@@ -164,7 +168,10 @@ function ModelPicker() {
           <span className="my-1 h-px w-6 bg-border" />
           {providers.map((p) => (
             <RailItem key={p.id} filter={p.id}>
-              <ProviderLogo provider={p.id} className="size-[18px] opacity-60" />
+              <ProviderLogo
+                provider={p.id}
+                className="size-[18px] opacity-60"
+              />
             </RailItem>
           ))}
         </nav>
@@ -203,7 +210,7 @@ function ModelPicker() {
         </span>
       </div>
     </div>
-  )
+  );
 }
 
 // Filter button in the picker's left rail
@@ -211,12 +218,12 @@ function RailItem({
   filter,
   children,
 }: {
-  filter: PickerFilter
-  children: React.ReactNode
+  filter: PickerFilter;
+  children: React.ReactNode;
 }) {
-  const label = usePickerFilterLabel(filter)
-  const active = useIsPickerFilterActive(filter)
-  const { pickerFilterChosen } = useModelsActions()
+  const label = usePickerFilterLabel(filter);
+  const active = useIsPickerFilterActive(filter);
+  const { pickerFilterChosen } = useModelsActions();
 
   return (
     <button
@@ -227,19 +234,19 @@ function RailItem({
       onClick={() => pickerFilterChosen(filter)}
       className={cn(
         "flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-        active && "bg-muted text-foreground"
+        active && "bg-muted text-foreground",
       )}
     >
       {children}
     </button>
-  )
+  );
 }
 
 function ModelRow({ id }: { id: string }) {
-  const model = useModel(id)
-  const selected = useIsModelSelected(id)
-  const { modelSelected } = useModelsActions()
-  if (!model) return null
+  const model = useModel(id);
+  const selected = useIsModelSelected(id);
+  const { modelSelected } = useModelsActions();
+  if (!model) return null;
 
   return (
     <button
@@ -249,7 +256,7 @@ function ModelRow({ id }: { id: string }) {
       onClick={() => modelSelected(id)}
       className={cn(
         "flex w-full gap-3 rounded-md px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
-        selected && "bg-muted hover:bg-muted"
+        selected && "bg-muted hover:bg-muted",
       )}
     >
       <ProviderLogo
@@ -270,7 +277,7 @@ function ModelRow({ id }: { id: string }) {
             aria-label={model.favourite ? "Favourite" : "Not a favourite"}
             className={cn(
               "size-3.5 shrink-0",
-              model.favourite ? "fill-current text-foreground" : "text-faint"
+              model.favourite ? "fill-current text-foreground" : "text-faint",
             )}
             strokeWidth={1.75}
           />
@@ -288,7 +295,7 @@ function ModelRow({ id }: { id: string }) {
         ) : (
           <span className="flex gap-0.5 rounded-full border border-border bg-card p-0.5">
             {model.capabilities.map((cap) => {
-              const { label, Icon } = capabilityMeta[cap]
+              const { label, Icon } = capabilityMeta[cap];
               return (
                 <span
                   key={cap}
@@ -298,16 +305,19 @@ function ModelRow({ id }: { id: string }) {
                   <Icon className="size-[13px]" strokeWidth={1.75} />
                   <span className="sr-only">{label}</span>
                 </span>
-              )
+              );
             })}
           </span>
         )}
         {selected ? (
           <CheckIcon className="mr-1.5 size-4" strokeWidth={1.75} />
         ) : (
-          <InfoIcon className="mr-[7px] size-3.5 text-faint" strokeWidth={1.75} />
+          <InfoIcon
+            className="mr-[7px] size-3.5 text-faint"
+            strokeWidth={1.75}
+          />
         )}
       </span>
     </button>
-  )
+  );
 }
