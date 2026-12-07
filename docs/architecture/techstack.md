@@ -34,7 +34,8 @@ The reasons and alternatives for each choice are in the "Stack choices" table in
 | ORM and migrations | Drizzle ORM (`postgres` driver) and drizzle-kit | 0.45.4 / 0.31.11 | Installed |
 | Server fuzzy search | Postgres `pg_trgm` extension with GIN trigram indexes, used when client search finds nothing | — | Planned |
 | Vector search | Postgres `pgvector` with an HNSW index (1536-dimension embeddings) | — | Planned |
-| Auth | Better Auth (Drizzle adapter, sessions in Postgres) | — | Planned |
+| Auth | Better Auth (Drizzle adapter, sessions in Postgres). Sign-in: email + password (with email verification and password reset) and Google OAuth (`socialProviders.google`), with account linking on the same email | 1.7.29 | Installed |
+| Transactional email | Resend (`resend` SDK): Better Auth verification and password-reset emails, sent from our own verified domain | — | Planned |
 | Rate limits and cache | Upstash Redis (`@upstash/ratelimit`) | — | Planned |
 | Background jobs | Upstash QStash (`@upstash/qstash`), delivering queued jobs and crons to Next.js Route Handlers | — | Planned |
 | File storage | Supabase Storage (`@supabase/supabase-js`, private bucket with signed upload and download URLs) | — | Planned |
