@@ -1,13 +1,14 @@
 "use client";
 
 import { MessageSquareIcon } from "lucide-react";
+import Link from "next/link";
+import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 import {
   useHasThreads,
   useIsThreadActive,
   useThreadSearchQuery,
   useThreadTitle,
-  useThreadsActions,
   useVisibleThreadGroups,
 } from "@/zustand/stores/threads-store";
 import { useUIActions } from "@/zustand/stores/ui-store";
@@ -57,30 +58,54 @@ export function Threads({ className }: { className?: string }) {
   );
 }
 
+const threadLinkClass =
+  "flex h-full min-w-0 flex-1 items-center truncate rounded-md pl-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+
+// The row highlights itself when its link is the current page
 function ThreadItem({ id }: { id: string }) {
+  return (
+    <div className="group/thread flex h-8 items-center gap-2 rounded-md pr-0.5 text-[13.5px] text-muted-foreground transition-colors hover:bg-muted has-[[aria-current=page]]:bg-muted has-[[aria-current=page]]:font-medium has-[[aria-current=page]]:text-foreground">
+      {
+        // Only the link reads the URL. The open chat is request-time data, so it
+        // streams in after the static shell; the fallback is the same link, unhighlighted.
+      }
+      <Suspense fallback={<ThreadLinkFallback id={id} />}>
+        <ThreadLink id={id} />
+      </Suspense>
+      <ThreadMenu threadId={id} />
+    </div>
+  );
+}
+
+function ThreadLink({ id }: { id: string }) {
   const title = useThreadTitle(id);
   const active = useIsThreadActive(id);
-  const { threadSelected } = useThreadsActions();
   const { sheetClosed } = useUIActions();
 
   return (
-    <div
-      data-active={active || undefined}
-      className="group/thread flex h-8 items-center gap-2 rounded-md pr-0.5 text-[13.5px] text-muted-foreground transition-colors hover:bg-muted data-active:bg-muted data-active:font-medium data-active:text-foreground"
+    <Link
+      href={`/chat/${id}`}
+      // Closes the phone and tablet sheet once a chat is picked
+      onClick={sheetClosed}
+      aria-current={active ? "page" : undefined}
+      className={threadLinkClass}
     >
-      <button
-        type="button"
-        onClick={() => {
-          threadSelected(id);
-          sheetClosed();
-        }}
-        aria-current={active ? "page" : undefined}
-        className="h-full min-w-0 flex-1 truncate rounded-md pl-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {title}
-      </button>
-      <ThreadMenu threadId={id} />
-    </div>
+      <span className="truncate">{title}</span>
+    </Link>
+  );
+}
+
+function ThreadLinkFallback({ id }: { id: string }) {
+  const title = useThreadTitle(id);
+  const { sheetClosed } = useUIActions();
+  return (
+    <Link
+      href={`/chat/${id}`}
+      onClick={sheetClosed}
+      className={threadLinkClass}
+    >
+      <span className="truncate">{title}</span>
+    </Link>
   );
 }
 

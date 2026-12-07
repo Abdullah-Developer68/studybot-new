@@ -79,3 +79,27 @@ export function ChatHeader() {
     </header>
   );
 }
+
+// Header shown while a chat loads. It doesn't read the URL, so it can be prerendered.
+export function ChatHeaderSkeleton() {
+  const { sheetOpened } = useUIActions();
+
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-2 sm:pr-4 sm:pl-5">
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        className="sm:hidden"
+        aria-label="Open sidebar"
+        onClick={sheetOpened}
+      >
+        <MenuIcon className="size-5" strokeWidth={1.75} />
+      </Button>
+      <div className="flex-1">
+        <span className="block h-3.5 w-40 animate-pulse rounded-full bg-muted" />
+      </div>
+      <ThemeToggle className="hidden sm:flex" />
+      <ThemeToggle variant="icon" className="sm:hidden" />
+    </header>
+  );
+}

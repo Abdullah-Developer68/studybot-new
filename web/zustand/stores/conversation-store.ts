@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { sampleConversation } from "@/components/chat/data";
 import type { Conversation } from "@/types/chat";
-import { useActiveThreadId } from "./threads-store";
+import { useActiveChatId } from "@/hooks/use-active-chat-id";
 
 type ConversationStore = {
   conversation: Conversation;
@@ -28,7 +28,7 @@ export const useAttachment = (id: string) =>
 
 // Returns the active chat, or null on the new-chat screen
 export function useActiveConversation() {
-  const activeThreadId = useActiveThreadId();
+  const activeChatId = useActiveChatId();
   const conversation = useConversationStore((s) => s.conversation);
-  return activeThreadId === null ? null : conversation;
+  return activeChatId === null ? null : conversation;
 }

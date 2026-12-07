@@ -1,15 +1,12 @@
 import { create } from "zustand";
+import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { threadGroups } from "@/components/chat/data";
 import type { ThreadGroup } from "@/types/chat";
 
 type ThreadsStore = {
   groups: ThreadGroup[];
-  // null when on the new-chat screen
-  activeThreadId: string | null;
   searchQuery: string;
   actions: {
-    threadSelected: (id: string) => void;
-    newChatStarted: () => void;
     searchQueryChanged: (query: string) => void;
   };
 };
@@ -17,11 +14,8 @@ type ThreadsStore = {
 // Store
 const useThreadsStore = create<ThreadsStore>()((set) => ({
   groups: threadGroups,
-  activeThreadId: "t1",
   searchQuery: "",
   actions: {
-    threadSelected: (id) => set({ activeThreadId: id }),
-    newChatStarted: () => set({ activeThreadId: null }),
     searchQueryChanged: (query) => set({ searchQuery: query }),
   },
 }));
@@ -33,19 +27,21 @@ const titleOf = (groups: ThreadGroup[], id: string | null) =>
     : groups.flatMap((g) => g.threads).find((t) => t.id === id)?.title;
 
 // State selectors
-export const useActiveThreadId = () => useThreadsStore((s) => s.activeThreadId);
 export const useThreadSearchQuery = () => useThreadsStore((s) => s.searchQuery);
 
 // Actions
 export const useThreadsActions = () => useThreadsStore((s) => s.actions);
 
 // Computed selectors
-export const useIsThreadActive = (id: string) =>
-  useThreadsStore((s) => s.activeThreadId === id);
 export const useThreadTitle = (id: string) =>
   useThreadsStore((s) => titleOf(s.groups, id));
-export const useActiveThreadTitle = () =>
-  useThreadsStore((s) => titleOf(s.groups, s.activeThreadId));
+
+// The open chat comes from the URL, so these combine it with the store
+export const useIsThreadActive = (id: string) => useActiveChatId() === id;
+export function useActiveThreadTitle() {
+  const activeChatId = useActiveChatId();
+  return useThreadsStore((s) => titleOf(s.groups, activeChatId));
+}
 export const useHasThreads = () =>
   useThreadsStore((s) => s.groups.some((g) => g.threads.length > 0));
 

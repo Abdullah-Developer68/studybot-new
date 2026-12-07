@@ -12,6 +12,7 @@ import {
   SettingsIcon,
   XIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -31,7 +32,6 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { SidebarMode } from "@/types/ui";
-import { useThreadsActions } from "@/zustand/stores/threads-store";
 import {
   useExpandSidebar,
   useIsSheetOpen,
@@ -166,24 +166,15 @@ function SheetHeaderActions() {
   );
 }
 
-function useStartNewChat() {
-  const { newChatStarted } = useThreadsActions();
-  const { sheetClosed } = useUIActions();
-  return () => {
-    newChatStarted();
-    sheetClosed();
-  };
-}
-
+// New chat is the /chat page; the sheet closes after navigating
 function NewChatButton() {
-  const startNewChat = useStartNewChat();
+  const { sheetClosed } = useUIActions();
   return (
-    <Button
-      className="h-9 w-full gap-2 rounded-full text-sm"
-      onClick={startNewChat}
-    >
-      <PlusIcon strokeWidth={1.75} />
-      New chat
+    <Button asChild className="h-9 w-full gap-2 rounded-full text-sm">
+      <Link href="/chat" onClick={sheetClosed}>
+        <PlusIcon strokeWidth={1.75} />
+        New chat
+      </Link>
     </Button>
   );
 }
@@ -265,7 +256,6 @@ function AccountButton({ inSheet }: { inSheet: boolean }) {
 function SidebarRail({ className }: { className?: string }) {
   const user = useUser();
   const modeToggle = useModeToggle();
-  const startNewChat = useStartNewChat();
 
   return (
     <aside
@@ -312,12 +302,13 @@ function SidebarRail({ className }: { className?: string }) {
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
+            asChild
             size="icon-lg"
             className="rounded-full [&_svg:not([class*='size-'])]:size-[18px]"
-            aria-label="New chat"
-            onClick={startNewChat}
           >
-            <PlusIcon strokeWidth={1.75} />
+            <Link href="/chat" aria-label="New chat">
+              <PlusIcon strokeWidth={1.75} />
+            </Link>
           </Button>
         </TooltipTrigger>
         <TooltipContent side="right" className="gap-2">

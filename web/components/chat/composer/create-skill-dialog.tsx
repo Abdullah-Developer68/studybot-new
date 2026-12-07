@@ -36,8 +36,16 @@ import {
 import { useSkillsActions } from "@/zustand/stores/skills-store";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 
-// Fixed id is safe because only one dialog mounts at a time
+// Fixed id is safe because the dialog mounts once, from the workspace layout
 const FORM_ID = "create-skill-form";
+
+// Mounted once in the workspace layout, not inside each chat input:
+// cached pages keep extra chat inputs mounted, which would open several dialogs.
+// Only mount while open so the form starts empty each time.
+export function CreateSkillDialogHost() {
+  const open = useIsCreateSkillOpen();
+  return open ? <CreateSkillDialog /> : null;
+}
 
 // Dialog on desktop, bottom drawer on phones.
 // Mount only while open so the form resets each time.

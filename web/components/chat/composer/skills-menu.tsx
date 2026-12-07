@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, use } from "react";
 import { BoxIcon, PlusIcon } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
@@ -12,10 +13,12 @@ import {
 import { useSkill } from "@/zustand/stores/skills-store";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 
-// Fixed ids are safe because only one chat input is on screen
-export const SKILLS_MENU_ID = "skills-menu";
-export const skillOptionDomId = (optionId: string) =>
-  `${SKILLS_MENU_ID}-${optionId}`;
+// Each chat input owns a menu id (from useId) and provides it here.
+// Cached pages keep up to 3 chat inputs mounted (hidden), so fixed ids would clash.
+// This is a per-input DOM id, not shared app state, so it isn't a Zustand store.
+export const SkillsMenuIdContext = createContext("skills-menu");
+export const skillOptionDomId = (menuId: string, optionId: string) =>
+  `${menuId}-${optionId}`;
 
 const optionTitle = "block truncate text-[13.5px] leading-[18px] font-medium";
 const optionDescription =
@@ -24,6 +27,7 @@ const optionDescription =
 // "/" skills menu. "Create skill" is always first, then matching skills.
 export function SkillsMenu({ className }: { className?: string }) {
   const matches = useSkillMatches();
+  const menuId = use(SkillsMenuIdContext);
 
   const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>();
 
@@ -36,7 +40,7 @@ export function SkillsMenu({ className }: { className?: string }) {
     >
       <div
         ref={attachScroll}
-        id={SKILLS_MENU_ID}
+        id={menuId}
         role="listbox"
         aria-label="Skills"
         className="scrollbar-none flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5"
@@ -126,10 +130,11 @@ function SkillOption({
 }) {
   const active = useHighlightedOptionId() === optionId;
   const { optionHighlighted, optionChosen } = useComposerActions();
+  const menuId = use(SkillsMenuIdContext);
 
   return (
     <div
-      id={skillOptionDomId(optionId)}
+      id={skillOptionDomId(menuId, optionId)}
       role="option"
       aria-selected={active}
       onMouseEnter={() => optionHighlighted(optionId)}
