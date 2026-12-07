@@ -3,3 +3,6 @@
 
 # Security docs (kept local)
 /docs/security/
+
+# Agent tool system skills, written at the repo root by the coding agent (project skills live in .agents/skills)
+/skills/

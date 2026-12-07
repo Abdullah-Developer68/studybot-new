@@ -32,3 +32,10 @@ export function useActiveConversation() {
   const conversation = useConversationStore((s) => s.conversation);
   return activeChatId === null ? null : conversation;
 }
+
+// Share of the context window used by the open chat, or undefined on a new chat
+export function useContextUsed() {
+  const activeChatId = useActiveChatId();
+  const contextUsed = useConversationStore((s) => s.conversation.contextUsed);
+  return activeChatId === null ? undefined : contextUsed;
+}
