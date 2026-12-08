@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import type { Skill } from "@/types/skill";
 import { useSkill, useSkills } from "./skills-store";
 
 // Id for the "Create skill" row at the top of the skills menu
@@ -11,7 +10,7 @@ type ComposerStore = {
   isWebSearchOn: boolean;
   // Stays true after Esc so the "/" menu stays closed until the user types
   isSkillsMenuDismissed: boolean;
-  // Highlighted "/" menu row; null means the first matching skill
+  // Highlighted "/" menu row; null means the first skill
   highlightedOptionId: string | null;
   isCreateSkillOpen: boolean;
   actions: {
@@ -30,19 +29,11 @@ type ComposerStore = {
 };
 
 // Helpers
-const slashQueryOf = (text: string) => /^\/(\S*)$/.exec(text)?.[1];
+// True while typing a slash command: "/" then no spaces
+const isSlashCommand = (text: string) => /^\/\S*$/.test(text);
 
 const canSend = (s: ComposerStore) =>
   s.text.trim().length > 0 || s.pickedSkillId !== null;
-
-function filterSkills(skills: Skill[], query: string) {
-  const q = query.trim().toLowerCase();
-  if (!q) return skills;
-  return skills.filter(
-    (s) =>
-      s.command.toLowerCase().startsWith(q) || s.name.toLowerCase().includes(q),
-  );
-}
 
 // Store
 const useComposerStore = create<ComposerStore>()((set) => ({
@@ -93,30 +84,20 @@ export const useCanSend = () => useComposerStore(canSend);
 export const usePickedSkill = () =>
   useSkill(useComposerStore((s) => s.pickedSkillId));
 
-// Text after "/", or undefined when not typing a slash command
-export const useSlashQuery = () =>
-  useComposerStore((s) => slashQueryOf(s.text));
-
 export const useIsSkillsMenuOpen = () =>
   useComposerStore(
     (s) =>
-      slashQueryOf(s.text) !== undefined &&
+      isSlashCommand(s.text) &&
       !s.isSkillsMenuDismissed &&
       !s.isCreateSkillOpen,
   );
 
-export function useSkillMatches() {
-  const skills = useSkills();
-  const query = useSlashQuery() ?? "";
-  return filterSkills(skills, query);
-}
-
-// Highlighted "/" menu row, defaulting to the first match
+// Highlighted "/" menu row, defaulting to the first skill
 export function useHighlightedOptionId() {
-  const matches = useSkillMatches();
+  const skills = useSkills();
   const chosen = useComposerStore((s) => s.highlightedOptionId);
-  if (chosen === CREATE_SKILL_OPTION || matches.some((s) => s.id === chosen)) {
+  if (chosen === CREATE_SKILL_OPTION || skills.some((s) => s.id === chosen)) {
     return chosen as string;
   }
-  return matches[0]?.id ?? CREATE_SKILL_OPTION;
+  return skills[0]?.id ?? CREATE_SKILL_OPTION;
 }

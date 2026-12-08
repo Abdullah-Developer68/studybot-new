@@ -17,9 +17,9 @@ import {
   useIsSkillsMenuOpen,
   useIsWebSearchOn,
   usePickedSkill,
-  useSkillMatches,
 } from "@/zustand/stores/composer-store";
 import { useActiveConversation } from "@/zustand/stores/conversation-store";
+import { useSkills } from "@/zustand/stores/skills-store";
 import { ContextMeter } from "./context-meter";
 import { ModelSelector } from "./model-selector";
 import {
@@ -40,7 +40,7 @@ export function ChatInput({ className }: { className?: string }) {
   const skill = usePickedSkill();
   const webSearch = useIsWebSearchOn();
   const menuOpen = useIsSkillsMenuOpen();
-  const matches = useSkillMatches();
+  const skills = useSkills();
   const highlighted = useHighlightedOptionId();
   const createOpen = useIsCreateSkillOpen();
   const canSend = useCanSend();
@@ -59,7 +59,7 @@ export function ChatInput({ className }: { className?: string }) {
     if (menuOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
-        const options = [CREATE_SKILL_OPTION, ...matches.map((s) => s.id)];
+        const options = [CREATE_SKILL_OPTION, ...skills.map((s) => s.id)];
         const step = event.key === "ArrowDown" ? 1 : -1;
         const next =
           (options.indexOf(highlighted) + step + options.length) %

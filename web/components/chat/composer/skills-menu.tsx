@@ -8,9 +8,8 @@ import {
   CREATE_SKILL_OPTION,
   useComposerActions,
   useHighlightedOptionId,
-  useSkillMatches,
 } from "@/zustand/stores/composer-store";
-import { useSkill } from "@/zustand/stores/skills-store";
+import { useSkill, useSkills } from "@/zustand/stores/skills-store";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 
 // Each chat input owns a menu id (from useId) and provides it here.
@@ -24,9 +23,9 @@ const optionTitle = "block truncate text-[13.5px] leading-[18px] font-medium";
 const optionDescription =
   "block truncate text-xs leading-4 text-muted-foreground";
 
-// "/" skills menu. "Create skill" is always first, then matching skills.
+// "/" skills menu. "Create skill" is always first, then all skills.
 export function SkillsMenu({ className }: { className?: string }) {
-  const matches = useSkillMatches();
+  const skills = useSkills();
   const menuId = use(SkillsMenuIdContext);
 
   const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>();
@@ -60,21 +59,20 @@ export function SkillsMenu({ className }: { className?: string }) {
         <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
           Your skills
         </p>
-        {matches.map((skill) => (
+        {skills.map((skill) => (
           <SkillRow key={skill.id} id={skill.id} />
         ))}
-        {matches.length === 0 && (
+        {skills.length === 0 && (
           <p className="px-2 py-3 text-xs text-muted-foreground">
-            No skills match. Create one to reuse it with /.
+            No skills yet. Create one to reuse it with /.
           </p>
         )}
       </div>
 
       {scrollbar}
 
-      <div className="mx-1.5 flex items-center justify-between border-t border-border px-1 py-2 text-xs text-muted-foreground">
-        <span>Type after / to filter</span>
-        <span className="hidden items-center gap-1.5 sm:flex">
+      <div className="mx-1.5 hidden items-center justify-end border-t border-border px-1 py-2 text-xs text-muted-foreground sm:flex">
+        <span className="flex items-center gap-1.5">
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd> move <Kbd>↵</Kbd> use <Kbd>esc</Kbd> close
         </span>

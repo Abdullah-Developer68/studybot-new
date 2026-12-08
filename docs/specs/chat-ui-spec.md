@@ -137,14 +137,14 @@ The codebase follows the team rules in `.agents/rules/`:
 | `ui-store.ts` | `isSidebarCollapsed`, `isSheetOpen`, `sidebarMode` | `sidebarCollapsed`, `sidebarExpanded`, `sheetOpened`, `sheetClosed`, `sidebarModeChanged` | `useIsSidebarCollapsed`, `useIsSheetOpen`, `useSidebarMode`, `useUIActions`, `useExpandSidebar` |
 | `threads-store.ts` | `groups`, `activeThreadId` (`"t1"` initially, `null` for new chat), `searchQuery` | `threadSelected`, `newChatStarted`, `searchQueryChanged` | `useActiveThreadId`, `useIsThreadActive`, `useThreadTitle`, `useActiveThreadTitle`, `useHasThreads`, `useThreadSearchQuery`, `useThreadsActions`, `useVisibleThreadGroups` |
 | `conversation-store.ts` | `conversation` (currently `sampleConversation`) | *(read-only placeholder)* | `useMessages`, `useMessage`, `useAttachment`, `useActiveConversation` |
-| `composer-store.ts` | `text`, `pickedSkillId`, `isWebSearchOn`, `isSkillsMenuDismissed`, `highlightedOptionId`, `isCreateSkillOpen` | `textChanged`, `optionHighlighted`, `optionChosen`, `skillsMenuDismissed`, `skillRemoved`, `createSkillClosed`, `skillSaved`, `webSearchToggled`, `messageSent` | `useComposerText`, `useIsWebSearchOn`, `useIsCreateSkillOpen`, `useCanSend`, `useComposerActions`, `usePickedSkill`, `useSlashQuery`, `useIsSkillsMenuOpen`, `useSkillMatches`, `useHighlightedOptionId` |
+| `composer-store.ts` | `text`, `pickedSkillId`, `isWebSearchOn`, `isSkillsMenuDismissed`, `highlightedOptionId`, `isCreateSkillOpen` | `textChanged`, `optionHighlighted`, `optionChosen`, `skillsMenuDismissed`, `skillRemoved`, `createSkillClosed`, `skillSaved`, `webSearchToggled`, `messageSent` | `useComposerText`, `useIsWebSearchOn`, `useIsCreateSkillOpen`, `useCanSend`, `useComposerActions`, `usePickedSkill`, `useIsSkillsMenuOpen`, `useHighlightedOptionId` |
 | `skills-store.ts` | `skills` | `skillCreated` (prepends new skill with `isNew: true`, clears `isNew` on older ones, sets `description` to first line of `instructions`) | `useSkills`, `useSkill`, `useSkillsActions` |
 | `models-store.ts` | `models`, `providers`, `selectedModelId` (`"gpt-6-luna"`), `isPickerOpen`, `pickerQuery`, `pickerFilter` | `pickerOpened` (resets search & filter on open), `pickerClosed`, `modelSelected`, `pickerSearched`, `pickerFilterChosen` (clears search) | `useProviders`, `useModel`, `useSelectedModel`, `useIsModelSelected`, `useIsPickerOpen`, `usePickerQuery`, `useIsPickerFilterActive`, `usePickerFilterLabel`, `usePickerHeading`, `useModelsActions`, `useVisibleModels` |
 | `user-store.ts` | `user` (placeholder user Sara Malik) | *(read-only placeholder)* | `useUser` |
 
 ### Cross-Store Composition
 - `useActiveConversation()` (`conversation-store.ts`) reads `useActiveThreadId()` (`threads-store.ts`) and returns `null` when on the new-chat screen.
-- `usePickedSkill()` and `useSkillMatches()` (`composer-store.ts`) read from `skills-store.ts`.
+- `usePickedSkill()` and `useHighlightedOptionId()` (`composer-store.ts`) read from `skills-store.ts`.
 - `useExpandSidebar()` (`ui-store.ts`) checks `useMediaQuery("(min-width: 1024px)")` to either un-collapse the desktop sidebar or open the mobile/tablet sheet.
 
 ---
@@ -193,8 +193,8 @@ RootLayout (ThemeProvider + TooltipProvider)
 1. **Thread Switching & Search:** Typing in `ChatSearch` filters `Threads` in real time and hides empty day groups. Selecting a thread updates `activeThreadId`, closes the mobile sheet if open, and remounts `Conversation` to reset scroll. Draft text, picked skill, and selected model persist across thread switches.
 2. **Mode Toggle:** `Chat`, `Write`, and `Templates` share `sidebarMode` in `ui-store.ts`, keeping the full sidebar and collapsed rail in sync. Clicking the already-active mode is ignored so one mode always stays selected.
 3. **Slash Skills Menu (`/`):**
-   - Typing `/` with no spaces (`/^\/(\S*)$/`) opens `SkillsMenu` and filters skills by command prefix or name substring.
-   - `ArrowUp` / `ArrowDown` wraps across `"Create skill"` and matching skills; `Enter` selects the highlighted row; `Escape` dismisses the menu until the user types again.
+   - Typing `/` with no spaces (`/^\/\S*$/`) opens `SkillsMenu` with all of the user's skills. Text after `/` does not filter the list; there is no skill search.
+   - `ArrowUp` / `ArrowDown` wraps across `"Create skill"` and all skills; `Enter` selects the highlighted row; `Escape` dismisses the menu until the user types again.
    - Picking a skill clears the slash text and renders a removable skill chip in front of the textarea; `Backspace` on empty input removes the chip.
    - `onMouseDown` prevents default on menu options so textarea focus is preserved while clicking.
 4. **Creating a Skill:**

@@ -72,7 +72,7 @@ To decide before designing:
 
 | Feature | Status |
 | --- | --- |
-| Type `/` to open the skills menu; filter and use ↑ ↓ ↵ esc | Built |
+| Type `/` to open the skills menu; use ↑ ↓ ↵ esc | Built |
 | Menu opens upwards when the chat already has messages | Built |
 | Starter skills: /revise, /cite, /tutor, /labcheck, /feedback | Built |
 | Create skill: name, /command and instructions (dialog on desktop, drawer on phone) | Built |
