@@ -28,7 +28,8 @@ The reasons and alternatives for each choice are in the "Stack choices" table in
 
 | Area | Tool | Version | Status |
 | --- | --- | --- | --- |
-| App and API | Next.js Server Actions (CRUD, autosave) and Route Handlers (chat stream, webhooks, presigned URLs, downloads) | 16.4.6 | Planned |
+| App and API | Next.js Route Handlers as REST APIs for everything (CRUD, autosave, chat stream, webhooks, presigned URLs, downloads). No Server Actions | 16.4.6 | Planned |
+| API client | axios (one shared instance in `lib/api-client.ts`); AI SDK `useChat` for the chat stream, Better Auth `authClient` for auth | 1.22.0 | Planned |
 | Validation | Zod (forms, API bodies, AI tool inputs, env vars) | 4.6.7 | Installed |
 | Database | PostgreSQL hosted on Supabase | — | Planned |
 | ORM and migrations | Drizzle ORM (`postgres` driver) and drizzle-kit | 0.45.4 / 0.31.11 | Installed |

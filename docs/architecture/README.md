@@ -22,7 +22,7 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 
 | Area | Choice | Alternative | Why |
 | --- | --- | --- | --- |
-| App and API | Next.js 16: Server Actions for CRUD and autosave, Route Handlers for the chat stream, webhooks, presigned URLs and downloads | Route Handlers only, or tRPC | Server Actions cut boilerplate for mutations. `useChat` streams, webhook signatures and binary downloads need Route Handlers. |
+| App and API | Next.js 16 Route Handlers as REST APIs for everything, called with axios. No Server Actions | Server Actions, or tRPC | One way to reach the server: plain REST that any client can call and that's easy to test. `useChat` streams, webhook signatures and binary downloads need Route Handlers anyway. |
 | Auth | Better Auth (Drizzle adapter, sessions in Postgres) | Clerk | Users and sessions live in our own database, so account deletion is one place and it costs less. Open to anyone; no student verification. Sign-in methods: email + password and Google OAuth, linked when the email matches. |
 | Transactional email | Resend (`resend` SDK) for Better Auth verification and password-reset emails | Nodemailer + SMTP, Postmark | Simple TypeScript SDK and a free tier (about 3,000 emails a month, 100 a day) that covers development and early launch. Needs our own verified domain to send to real users. |
 | LLM gateway | OpenRouter through `@openrouter/ai-sdk-provider`, with ZDR provider routing | One SDK per provider | Already installed, covers every model in the picker, and lets the server lock Max-only models. |
