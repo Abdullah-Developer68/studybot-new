@@ -15,6 +15,7 @@ import {
 } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { countDocWords } from "@/lib/document";
+import { DEFAULT_FREE_MODEL_ID, FREE_LLM_MODELS } from "@/lib/openrouter";
 import { ensureUserWorkspaceSeeded } from "@/lib/seed";
 import type { AssignmentDoc } from "@/types/assignment";
 import type { Capability, ProviderId } from "@/types/model";
@@ -121,6 +122,16 @@ export const GET = withSession(async (_req, _ctx, session) => {
   }
 
   const templateNameMap = new Map(templateRows.map((t) => [t.id, t.name]));
+  const modelOrder = new Map(FREE_LLM_MODELS.map((m, idx) => [m.id, idx]));
+  const orderedModelRows = [...modelRows].sort(
+    (a, b) => (modelOrder.get(a.id) ?? 999) - (modelOrder.get(b.id) ?? 999),
+  );
+  const enabledModelIdSet = new Set(orderedModelRows.map((m) => m.id));
+  const safeDefaultModelId =
+    settingsRow?.defaultModelId &&
+    enabledModelIdSet.has(settingsRow.defaultModelId)
+      ? settingsRow.defaultModelId
+      : (orderedModelRows[0]?.id ?? DEFAULT_FREE_MODEL_ID);
   const planTier = userRow.planTier;
   const creditsLimit = PLAN_LIMITS[planTier];
   const creditsUsed = ledgerRows[0]?.used ?? 0;
@@ -145,7 +156,7 @@ export const GET = withSession(async (_req, _ctx, session) => {
     settings: {
       theme: settingsRow?.theme ?? "system",
       compactSidebar: settingsRow?.compactSidebar ?? false,
-      defaultModelId: settingsRow?.defaultModelId ?? "gpt-6-luna",
+      defaultModelId: safeDefaultModelId,
       defaultTemplateId: settingsRow?.defaultTemplateId ?? null,
       humanizerDefaults: (settingsRow?.humanizerDefaults as Record<
         string,
@@ -190,7 +201,7 @@ export const GET = withSession(async (_req, _ctx, session) => {
       description: s.instructions.split("\n")[0],
       instructions: s.instructions,
     })),
-    models: modelRows.map((m) => ({
+    models: orderedModelRows.map((m) => ({
       id: m.id,
       name: m.name,
       provider: m.provider as ProviderId,

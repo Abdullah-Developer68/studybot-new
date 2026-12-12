@@ -133,7 +133,12 @@ export function LandingFooter() {
     <footer className="border-t border-border">
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-6 text-xs text-muted-foreground sm:px-6">
         <span>© StudyBot</span>
-        <span>Made for students</span>
+        <div className="flex items-center gap-4">
+          <Link href="/pricing" className="hover:text-foreground">
+            Pricing
+          </Link>
+          <span>Made for students</span>
+        </div>
       </div>
     </footer>
   );

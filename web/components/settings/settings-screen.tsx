@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import axios from "axios";
 import {
   BellIcon,
   CheckIcon,
@@ -17,6 +18,7 @@ import {
   SunIcon,
   Trash2Icon,
   UserIcon,
+  XIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { ThemeToggle } from "@/components/global/theme-toggle";
@@ -28,7 +30,7 @@ import { api } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import type { UserSettingsData } from "@/types/user";
-import { useModels } from "@/zustand/stores/models-store";
+import { useModels, useModelsActions } from "@/zustand/stores/models-store";
 import { useTemplates } from "@/zustand/stores/templates-store";
 import { useUIActions } from "@/zustand/stores/ui-store";
 import {
@@ -53,6 +55,17 @@ const NAV_ITEMS: Array<{
   { id: "privacy", label: "Privacy & data", Icon: ShieldIcon },
 ];
 
+const DEFAULT_FREE_MODEL_ID = "nemotron-3-5-super-vl";
+const FREE_EMBEDDING_MODEL_ID = "nvidia/nemotron-3.5-embed-1b:free";
+
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
 // Settings screen matching Figcraft 04 Settings
 export function SettingsScreen() {
   const router = useRouter();
@@ -61,6 +74,7 @@ export function SettingsScreen() {
   const userActions = useUserActions();
   const { sheetOpened } = useUIActions();
   const models = useModels();
+  const modelsActions = useModelsActions();
   const templates = useTemplates();
   const { setTheme } = useTheme();
 
@@ -68,54 +82,90 @@ export function SettingsScreen() {
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftPatch, setDraftPatch] = useState<Partial<UserSettingsData>>({});
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const name = draftName ?? user.name;
-  const draft: UserSettingsData = {
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const mergeDraft = (patch: Partial<UserSettingsData>): UserSettingsData => ({
     ...storedSettings,
-    ...draftPatch,
+    ...patch,
     humanizerDefaults: {
       ...storedSettings.humanizerDefaults,
-      ...draftPatch.humanizerDefaults,
+      ...patch.humanizerDefaults,
     },
     exportDefaults: {
       ...storedSettings.exportDefaults,
-      ...draftPatch.exportDefaults,
+      ...patch.exportDefaults,
     },
     notifications: {
       ...storedSettings.notifications,
-      ...draftPatch.notifications,
+      ...patch.notifications,
     },
     privacy: {
       ...storedSettings.privacy,
-      ...draftPatch.privacy,
+      ...patch.privacy,
     },
-  };
+  });
+
+  const name = draftName ?? user.name;
+  const draft = mergeDraft(draftPatch);
+
+  const unlockedModels = models.filter((m) => !m.locked);
+  const fallbackModelId =
+    unlockedModels[0]?.id ?? models[0]?.id ?? DEFAULT_FREE_MODEL_ID;
+  const effectiveDefaultModelId =
+    draft.defaultModelId && models.some((m) => m.id === draft.defaultModelId)
+      ? draft.defaultModelId
+      : fallbackModelId;
 
   const setName = (next: string) => setDraftName(next);
   const setDraft = (updater: (prev: UserSettingsData) => UserSettingsData) => {
-    const next = updater(draft);
-    setDraftPatch(next);
+    setDraftPatch((prevPatch) => updater(mergeDraft(prevPatch)));
   };
 
   const handleSave = async () => {
     if (saving) return;
+    setError(null);
     setSaving(true);
+    const payloadSettings: UserSettingsData = {
+      ...draft,
+      defaultModelId: effectiveDefaultModelId || null,
+    };
     try {
       await api.patch("/settings", {
         name: name.trim() || user.name,
-        ...draft,
+        ...payloadSettings,
       });
       userActions.profileUpdated(name.trim() || user.name);
-      userActions.settingsUpdated(draft);
-      setTheme(draft.theme);
+      userActions.settingsUpdated(payloadSettings);
+      if (effectiveDefaultModelId) {
+        modelsActions.modelSelected(effectiveDefaultModelId);
+      }
+      setTheme(payloadSettings.theme);
       setDraftName(null);
       setDraftPatch({});
       setSavedToast(true);
-      setTimeout(() => setSavedToast(false), 2000);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setSavedToast(false), 2000);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not save your settings."));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCancel = () => {
+    setError(null);
+    setDraftName(null);
+    setDraftPatch({});
+    setTheme(storedSettings.theme);
   };
 
   const handleSignOut = async () => {
@@ -126,14 +176,22 @@ export function SettingsScreen() {
   };
 
   const handleDeleteAccount = async () => {
+    if (deleting) return;
     const ok = window.confirm(
       "Permanently delete your StudyBot account and all saved chats, assignments, and templates?",
     );
     if (!ok) return;
-    await api.delete("/settings");
-    await authClient.signOut().catch(() => {});
-    userActions.signedOut();
-    router.push("/sign-in");
+    setError(null);
+    setDeleting(true);
+    try {
+      await api.delete("/settings");
+      await authClient.signOut().catch(() => {});
+      userActions.signedOut();
+      router.push("/sign-in");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not delete your account."));
+      setDeleting(false);
+    }
   };
 
   const creditPct = Math.min(
@@ -162,10 +220,7 @@ export function SettingsScreen() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => {
-            setDraftName(null);
-            setDraftPatch({});
-          }}
+          onClick={handleCancel}
           className="h-8 rounded-full px-3 text-[13px] text-muted-foreground"
         >
           Cancel
@@ -226,17 +281,32 @@ export function SettingsScreen() {
           </button>
           <button
             type="button"
+            disabled={deleting}
             onClick={handleDeleteAccount}
-            className="hidden h-9 items-center gap-2.5 rounded-md px-3 text-[13.5px] text-destructive hover:bg-destructive/10 md:flex"
+            className="hidden h-9 items-center gap-2.5 rounded-md px-3 text-[13.5px] text-destructive hover:bg-destructive/10 disabled:opacity-50 md:flex"
           >
             <Trash2Icon className="size-4" strokeWidth={1.75} />
-            Delete account
+            {deleting ? "Deleting…" : "Delete account"}
           </button>
         </aside>
 
         {/* Right Tab Content */}
         <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8">
           <div className="mx-auto flex w-full max-w-[740px] flex-col gap-5">
+            {error && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss error"
+                  className="shrink-0 rounded p-0.5 hover:bg-destructive/15"
+                >
+                  <XIcon className="size-3.5" />
+                </button>
+              </div>
+            )}
+
             {tab === "general" && (
               <>
                 <section className="rounded-xl border border-border bg-card p-6">
@@ -265,9 +335,18 @@ export function SettingsScreen() {
                         <Label className="text-xs font-medium">Email</Label>
                         <div className="mt-1.5 flex h-10 items-center justify-between rounded-md border border-input bg-background/50 px-3 text-sm text-muted-foreground">
                           <span className="truncate">{user.email}</span>
-                          <Badge className="shrink-0 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400">
-                            ✓ Verified
-                          </Badge>
+                          {user.emailVerified ? (
+                            <Badge className="shrink-0 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400">
+                              ✓ Verified
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="secondary"
+                              className="shrink-0 text-xs text-muted-foreground"
+                            >
+                              Unverified
+                            </Badge>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -411,6 +490,31 @@ export function SettingsScreen() {
                     </Button>
                   </div>
                 </section>
+
+                <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 md:hidden">
+                  <h2 className="text-[15px] font-semibold">Account</h2>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSignOut}
+                      className="h-9 gap-1.5 rounded-full px-4 text-xs"
+                    >
+                      <LogOutIcon className="size-3.5" strokeWidth={1.75} />
+                      Sign out
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={deleting}
+                      onClick={handleDeleteAccount}
+                      className="h-9 gap-1.5 rounded-full px-4 text-xs"
+                    >
+                      <Trash2Icon className="size-3.5" strokeWidth={1.75} />
+                      {deleting ? "Deleting…" : "Delete account"}
+                    </Button>
+                  </div>
+                </section>
               </>
             )}
 
@@ -428,7 +532,7 @@ export function SettingsScreen() {
                   <div>
                     <Label className="text-xs font-medium">Default model</Label>
                     <select
-                      value={draft.defaultModelId ?? "gpt-6-luna"}
+                      value={effectiveDefaultModelId}
                       onChange={(e) =>
                         setDraft((s) => ({
                           ...s,
@@ -438,8 +542,8 @@ export function SettingsScreen() {
                       className="mt-1.5 h-10 w-full rounded-md border border-input bg-card px-3 text-sm outline-none"
                     >
                       {models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
+                        <option key={m.id} value={m.id} disabled={m.locked}>
+                          {m.locked ? `${m.name} (Max)` : m.name}
                         </option>
                       ))}
                     </select>
@@ -467,6 +571,7 @@ export function SettingsScreen() {
                       <option value="high_school">High School</option>
                       <option value="doctorate">Doctorate</option>
                       <option value="journalist">Journalist</option>
+                      <option value="marketing">Marketing</option>
                     </select>
                   </div>
 
@@ -492,6 +597,23 @@ export function SettingsScreen() {
                       <option value="balanced">Balanced</option>
                       <option value="more_human">Strong (More Human)</option>
                     </select>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs font-medium">
+                      Embedding model
+                    </Label>
+                    <div className="mt-1.5 flex h-10 items-center justify-between gap-2 rounded-md border border-input bg-background/50 px-3 text-xs text-muted-foreground">
+                      <span className="truncate font-mono">
+                        {FREE_EMBEDDING_MODEL_ID}
+                      </span>
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 rounded-full px-2 text-[10.5px]"
+                      >
+                        Free
+                      </Badge>
+                    </div>
                   </div>
                 </div>
 

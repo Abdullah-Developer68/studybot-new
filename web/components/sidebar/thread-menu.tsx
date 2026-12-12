@@ -30,6 +30,7 @@ import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { Thread } from "@/types/chat";
+import { useConversationActions } from "@/zustand/stores/conversation-store";
 import { useThread, useThreadsActions } from "@/zustand/stores/threads-store";
 import { useUIActions } from "@/zustand/stores/ui-store";
 
@@ -47,6 +48,7 @@ export function ThreadMenu({
   const activeChatId = useActiveChatId();
   const thread = useThread(threadId);
   const { threadUpdated, threadDeleted } = useThreadsActions();
+  const { conversationCleared } = useConversationActions();
   const { shareDialogOpened } = useUIActions();
   const [renameOpen, setRenameOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
@@ -59,32 +61,51 @@ export function ThreadMenu({
     e.preventDefault();
     const next = draftTitle.trim();
     if (!next) return;
-    const { data } = await api.patch<{ chat: Thread }>(`/chats/${threadId}`, {
-      title: next,
-    });
-    threadUpdated(data.chat);
-    setRenameOpen(false);
+    try {
+      const { data } = await api.patch<{ chat: Thread }>(
+        `/chats/${encodeURIComponent(threadId)}`,
+        { title: next },
+      );
+      threadUpdated(data.chat);
+      setRenameOpen(false);
+    } catch {
+      // Leave dialog open on failure
+    }
   };
 
   const handleTogglePin = async () => {
-    const { data } = await api.patch<{ chat: Thread }>(`/chats/${threadId}`, {
-      pinned: !isPinned,
-    });
-    threadUpdated(data.chat);
+    try {
+      const { data } = await api.patch<{ chat: Thread }>(
+        `/chats/${encodeURIComponent(threadId)}`,
+        { pinned: !isPinned },
+      );
+      threadUpdated(data.chat);
+    } catch {
+      // Ignore transient failure
+    }
   };
 
   const handleShare = async () => {
-    const { data } = await api.post<{ url: string }>("/share", {
-      chatId: threadId,
-    });
-    shareDialogOpened(data.url, thread.title);
+    try {
+      const { data } = await api.post<{ url: string }>("/share", {
+        chatId: threadId,
+      });
+      shareDialogOpened(data.url, thread.title);
+    } catch {
+      // Ignore transient failure
+    }
   };
 
   const handleDelete = async () => {
-    await api.delete(`/chats/${threadId}`);
-    threadDeleted(threadId);
-    if (activeChatId === threadId) {
-      router.push("/chat");
+    try {
+      await api.delete(`/chats/${encodeURIComponent(threadId)}`);
+      threadDeleted(threadId);
+      if (activeChatId === threadId) {
+        conversationCleared();
+        router.push("/chat");
+      }
+    } catch {
+      // Ignore transient failure
     }
   };
 

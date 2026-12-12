@@ -13,7 +13,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { api } from "@/lib/api-client";
-import { useActiveConversation } from "@/zustand/stores/conversation-store";
+import {
+  useActiveConversation,
+  useConversationActions,
+} from "@/zustand/stores/conversation-store";
 import {
   useActiveThreadTitle,
   useThreadsActions,
@@ -29,19 +32,29 @@ export function ChatHeader() {
   const course = activeConversation?.course;
   const { sheetOpened, shareDialogOpened } = useUIActions();
   const { threadDeleted } = useThreadsActions();
+  const { conversationCleared } = useConversationActions();
   const hasThread = Boolean(chatId);
 
   const handleShare = async () => {
     if (!chatId) return;
-    const { data } = await api.post<{ url: string }>("/share", { chatId });
-    shareDialogOpened(data.url, title);
+    try {
+      const { data } = await api.post<{ url: string }>("/share", { chatId });
+      shareDialogOpened(data.url, title);
+    } catch {
+      // Keep header responsive if sharing fails
+    }
   };
 
   const handleDelete = async () => {
     if (!chatId) return;
-    await api.delete(`/chats/${chatId}`);
-    threadDeleted(chatId);
-    router.push("/chat");
+    try {
+      await api.delete(`/chats/${encodeURIComponent(chatId)}`);
+      threadDeleted(chatId);
+      conversationCleared();
+      router.push("/chat");
+    } catch {
+      // Keep chat open if delete fails
+    }
   };
 
   return (

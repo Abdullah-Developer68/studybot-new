@@ -9,16 +9,18 @@ type ConversationStore = {
   streamingChatId: string | null;
   streamingText: string;
   error: string | null;
+  errorChatId: string | null;
   actions: {
-    loadStarted: () => void;
+    loadStarted: (chatId?: string | null) => void;
     conversationLoaded: (conversation: Conversation) => void;
     conversationCleared: () => void;
+    errorCleared: () => void;
     userMessageAppended: (message: Message) => void;
     streamStarted: (chatId: string) => void;
     streamChunkAppended: (chunk: string) => void;
     streamCompleted: (conversation: Conversation) => void;
     streamFinished: () => void;
-    streamFailed: (error: string) => void;
+    streamFailed: (error: string, chatId?: string | null) => void;
     messageFeedbackUpdated: (
       messageId: string,
       feedback: number | null,
@@ -40,10 +42,22 @@ const useConversationStore = create<ConversationStore>()((set) => ({
   streamingChatId: null,
   streamingText: "",
   error: null,
+  errorChatId: null,
   actions: {
-    loadStarted: () => set({ isLoading: true, error: null }),
+    loadStarted: (chatId = null) =>
+      set((s) => ({
+        isLoading: true,
+        // Keep an error that just happened for this same chat during navigation
+        error: chatId && s.errorChatId === chatId ? s.error : null,
+        errorChatId: chatId && s.errorChatId === chatId ? s.errorChatId : null,
+      })),
     conversationLoaded: (conversation) =>
-      set({ conversation, isLoading: false, error: null }),
+      set((s) => ({
+        conversation,
+        isLoading: false,
+        error: s.errorChatId === conversation.id ? s.error : null,
+        errorChatId: s.errorChatId === conversation.id ? s.errorChatId : null,
+      })),
     conversationCleared: () =>
       set({
         conversation: null,
@@ -52,7 +66,9 @@ const useConversationStore = create<ConversationStore>()((set) => ({
         streamingChatId: null,
         streamingText: "",
         error: null,
+        errorChatId: null,
       }),
+    errorCleared: () => set({ error: null, errorChatId: null }),
     userMessageAppended: (message) =>
       set((s) =>
         s.conversation
@@ -70,26 +86,34 @@ const useConversationStore = create<ConversationStore>()((set) => ({
         streamingChatId: chatId,
         streamingText: "",
         error: null,
+        errorChatId: null,
       }),
     streamChunkAppended: (chunk) =>
       set((s) => ({ streamingText: s.streamingText + chunk })),
     streamCompleted: (conversation) =>
-      set({
-        conversation,
+      set((s) => ({
+        // Do not clobber another chat if the student switched threads mid-stream
+        conversation:
+          !s.conversation || s.conversation.id === conversation.id
+            ? conversation
+            : s.conversation,
         isLoading: false,
         isStreaming: false,
         streamingChatId: null,
         streamingText: "",
         error: null,
-      }),
+        errorChatId: null,
+      })),
     streamFinished: () =>
       set({ isStreaming: false, streamingChatId: null, streamingText: "" }),
-    streamFailed: (error) =>
+    streamFailed: (error, chatId = null) =>
       set({
+        isLoading: false,
         isStreaming: false,
         streamingChatId: null,
         streamingText: "",
         error,
+        errorChatId: chatId,
       }),
     messageFeedbackUpdated: (messageId, feedback) =>
       set((s) =>
@@ -141,6 +165,8 @@ export const getStreamingChatId = () =>
 export const useStreamingText = () =>
   useConversationStore((s) => s.streamingText);
 export const useConversationError = () => useConversationStore((s) => s.error);
+export const useConversationErrorChatId = () =>
+  useConversationStore((s) => s.errorChatId);
 export const useConversationActions = () =>
   useConversationStore((s) => s.actions);
 
@@ -150,11 +176,16 @@ export const useMessage = (id: string) =>
   );
 
 export const useAttachment = (id: string) =>
-  useConversationStore((s) =>
-    s.conversation?.messages
-      .flatMap((m) => (m.role === "user" ? m.attachments : []))
-      .find((a) => a.id === id),
-  );
+  useConversationStore((s) => {
+    const list = s.conversation?.messages;
+    if (!list) return undefined;
+    for (const m of list) {
+      if (m.role !== "user") continue;
+      const found = m.attachments.find((a) => a.id === id);
+      if (found) return found;
+    }
+    return undefined;
+  });
 
 export function useActiveConversation() {
   const activeChatId = useActiveChatId();

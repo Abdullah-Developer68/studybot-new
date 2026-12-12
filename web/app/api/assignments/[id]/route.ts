@@ -4,6 +4,7 @@ import { db } from "@/drizzle";
 import { aiScans, assignments, templates } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { countDocWords } from "@/lib/document";
+import { isValidUuid } from "@/lib/utils";
 import type {
   AiScanResult,
   AssignmentDoc,
@@ -58,6 +59,12 @@ function buildParagraphBreakdown(
 
 export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Assignment not found" } },
+      { status: 404 },
+    );
+  }
   const [row] = await db
     .select()
     .from(assignments)
@@ -139,6 +146,12 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
 
 export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Assignment not found" } },
+      { status: 404 },
+    );
+  }
   const body = await req.json().catch(() => ({}));
   const parsed = patchAssignmentSchema.safeParse(body);
   if (!parsed.success) {
@@ -159,6 +172,13 @@ export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
   if (parsed.data.doc !== undefined) updateData.doc = parsed.data.doc;
   if (parsed.data.fieldValues !== undefined)
     updateData.fieldValues = parsed.data.fieldValues;
+
+  if (Object.keys(updateData).length === 0) {
+    return Response.json(
+      { error: { code: "BAD_REQUEST", message: "No fields to update" } },
+      { status: 400 },
+    );
+  }
 
   const [updated] = await db
     .update(assignments)
@@ -189,6 +209,12 @@ export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
 
 export const DELETE = withSession<RouteCtx>(async (_req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Assignment not found" } },
+      { status: 404 },
+    );
+  }
   const deleted = await db
     .delete(assignments)
     .where(and(eq(assignments.id, id), eq(assignments.userId, session.user.id)))

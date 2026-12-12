@@ -67,81 +67,89 @@ export const skills: Skill[] = [
   },
 ];
 
+export const DEFAULT_FREE_MODEL_ID = "nemotron-3-5-super-vl";
+
+export const FREE_EMBEDDING_MODELS = [
+  "nvidia/nemotron-3.5-embed-1b:free",
+  "nvidia/nemotron-3.5-embed-8b:free",
+] as const;
+
+export const PROVIDER_NAMES: Record<Provider["id"], string> = {
+  nvidia: "NVIDIA",
+  openrouter: "OpenRouter",
+  liquid: "Liquid AI",
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  gemini: "Google Gemini",
+  meta: "Meta",
+  deepseek: "DeepSeek",
+  mistral: "Mistral",
+  qwen: "Qwen",
+  grok: "Grok",
+};
+
 export const providers: Provider[] = [
-  { id: "openai", name: "OpenAI" },
-  { id: "anthropic", name: "Anthropic" },
-  { id: "gemini", name: "Google Gemini" },
-  { id: "meta", name: "Meta" },
-  { id: "deepseek", name: "DeepSeek" },
-  { id: "mistral", name: "Mistral" },
-  { id: "qwen", name: "Qwen" },
+  { id: "nvidia", name: "NVIDIA" },
+  { id: "openrouter", name: "OpenRouter" },
+  { id: "liquid", name: "Liquid AI" },
 ];
 
+// Verified free OpenRouter models ($0 / :free)
 export const models: Model[] = [
   {
-    id: "gpt-6-luna",
-    name: "GPT-6 Luna",
-    provider: "openai",
-    description: "Balanced default for study help and essays",
-    cost: 2,
-    favourite: true,
-    capabilities: ["images", "reasoning", "web"],
-  },
-  {
-    id: "claude-sonnet-5-5",
-    name: "Claude Sonnet 5.5",
-    provider: "anthropic",
-    description: "Careful writing, coding and long feedback",
-    cost: 2,
+    id: "nemotron-3-5-super-vl",
+    name: "Nemotron 3.5 Super VL (Free)",
+    provider: "nvidia",
+    description:
+      "Balanced multimodal default for study help, slides and essays",
+    cost: 1,
     favourite: true,
     capabilities: ["images", "reasoning"],
   },
   {
-    id: "claude-opus-5-5",
-    name: "Claude Opus 5.5",
-    provider: "anthropic",
-    description: "Deepest reasoning for dissertations and research",
-    cost: 3,
-    favourite: true,
-    capabilities: ["images", "reasoning"],
-    locked: true,
-  },
-  {
-    id: "gemini-3-8-flash",
-    name: "Gemini 3.8 Flash",
-    provider: "gemini",
-    description: "Reads long PDFs and full slide decks fast",
-    cost: 1,
-    favourite: true,
-    capabilities: ["images", "reasoning", "web"],
-  },
-  {
-    id: "gemini-3-5-flash-lite",
-    name: "Gemini 3.5 Flash-Lite",
-    provider: "gemini",
-    description: "Quick answers at the lowest credit cost",
-    cost: 1,
-    favourite: false,
-    capabilities: ["images"],
-  },
-  {
-    id: "deepseek-v4",
-    name: "DeepSeek V4",
-    provider: "deepseek",
-    description: "Strong at maths and step-by-step working",
+    id: "nemotron-3-5-lightning",
+    name: "Nemotron 3.5 Lightning (Free)",
+    provider: "nvidia",
+    description: "Fast responses for quick questions and revision notes",
     cost: 1,
     favourite: true,
     capabilities: ["reasoning"],
   },
   {
-    id: "grok-5",
-    name: "Grok 5",
-    provider: "grok",
-    description: "Live web knowledge for current-events essays",
-    cost: 3,
+    id: "nemotron-3-ultra",
+    name: "Nemotron 3 Ultra 550B (Free)",
+    provider: "nvidia",
+    description: "Deep reasoning for complex maths, proofs and essays",
+    cost: 2,
     favourite: true,
-    capabilities: ["web"],
-    locked: true,
+    capabilities: ["reasoning"],
+  },
+  {
+    id: "openrouter-free",
+    name: "OpenRouter Auto (Free)",
+    provider: "openrouter",
+    description: "Automatically routes to an available free model",
+    cost: 1,
+    favourite: true,
+    capabilities: ["images", "reasoning"],
+  },
+  {
+    id: "nemotron-3-nano-omni",
+    name: "Nemotron 3 Nano Omni (Free)",
+    provider: "nvidia",
+    description: "Compact multimodal model for everyday coursework",
+    cost: 1,
+    favourite: false,
+    capabilities: ["images", "reasoning"],
+  },
+  {
+    id: "lfm-3-1-7b",
+    name: "Liquid LFM3 1.7B (Free)",
+    provider: "liquid",
+    description: "Lightweight model for quick summaries and practice drills",
+    cost: 1,
+    favourite: false,
+    capabilities: ["reasoning"],
   },
 ];
 
@@ -174,7 +182,7 @@ export const sampleConversation: Conversation = {
       id: "m2",
       role: "assistant",
       text: "Mitosis makes 2 identical diploid cells; meiosis makes 4 haploid gametes.",
-      meta: "GPT-6 Luna · 2 sources · Humanized",
+      meta: "Nemotron 3.5 Super VL (Free) · 2 sources · Humanized",
     },
   ],
 };

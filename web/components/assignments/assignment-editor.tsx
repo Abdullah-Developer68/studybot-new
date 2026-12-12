@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import axios from "axios";
 import CharacterCount from "@tiptap/extension-character-count";
 import TiptapImage from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -14,7 +15,12 @@ import {
 } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
 import { FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
-import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
+import {
+  EditorContent,
+  type JSONContent,
+  useEditor,
+  useEditorState,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
   AlignCenterIcon,
@@ -113,6 +119,14 @@ function initialTiptapContent(doc: AssignmentDoc): JSONContent {
   return blocksToTiptapJson(doc.blocks ?? []);
 }
 
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
 // Assignment rich-text editor powered by Tiptap + ProseMirror AI highlight decorations
 export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   const assignment = useActiveAssignment();
@@ -129,9 +143,12 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   const models = useModels();
   const defaultModel = useSelectedModel();
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiScope, setAiScope] = useState<"document" | "block">("document");
-  const [aiModelId, setAiModelId] = useState(defaultModel.id);
+  const [aiModelId, setAiModelId] = useState<string | null>(null);
   const [headerFooterOpen, setHeaderFooterOpen] = useState(false);
   const [hfDraft, setHfDraft] = useState({
     headerLeft: "",
@@ -144,6 +161,16 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const latestDocRef = useRef<AssignmentDoc | null>(null);
   const loadedAssignmentIdRef = useRef<string | null>(null);
+  const syncedDocVersionRef = useRef<number>(externalDocVersion);
+
+  const unlockedModels = models.filter((m) => !m.locked);
+  const effectiveAiModelId =
+    (aiModelId && unlockedModels.some((m) => m.id === aiModelId)
+      ? aiModelId
+      : null) ??
+    (defaultModel && !defaultModel.locked ? defaultModel.id : null) ??
+    unlockedModels[0]?.id ??
+    "";
 
   useEffect(() => {
     latestDocRef.current = assignment?.doc ?? null;
@@ -214,6 +241,32 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
     },
   });
 
+  // Reactive toolbar state compatible with Tiptap v3 and React Compiler
+  const toolbarState = useEditorState({
+    editor,
+    selector: ({ editor: ed }) => ({
+      canUndo: ed ? ed.can().undo() : false,
+      canRedo: ed ? ed.can().redo() : false,
+      isBold: ed ? ed.isActive("bold") : false,
+      isItalic: ed ? ed.isActive("italic") : false,
+      isUnderline: ed ? ed.isActive("underline") : false,
+      isBulletList: ed ? ed.isActive("bulletList") : false,
+      isOrderedList: ed ? ed.isActive("orderedList") : false,
+      alignLeft: ed ? ed.isActive({ textAlign: "left" }) : false,
+      alignCenter: ed ? ed.isActive({ textAlign: "center" }) : false,
+      alignRight: ed ? ed.isActive({ textAlign: "right" }) : false,
+      blockStyle: ed?.isActive("heading", { level: 1 })
+        ? "h1"
+        : ed?.isActive("heading", { level: 2 })
+          ? "h2"
+          : ed?.isActive("heading", { level: 3 })
+            ? "h3"
+            : ed?.isActive("blockquote")
+              ? "quote"
+              : "paragraph",
+    }),
+  });
+
   // Load assignment from REST API
   useEffect(() => {
     let active = true;
@@ -223,6 +276,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
       .get<{ assignment: AssignmentDetail }>(`/assignments/${assignmentId}`)
       .then(({ data }) => {
         if (!active) return;
+        setLoadError(null);
         const tiptapJson = initialTiptapContent(data.assignment.doc);
         const syncedBlocks = tiptapJsonToBlocks(tiptapJson);
         const normalizedDetail: AssignmentDetail = {
@@ -242,31 +296,42 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
             footerRight: data.assignment.doc.headerFooter.footerRight ?? "",
           });
         }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          getApiErrorMessage(err, "Could not load this assignment."),
+        );
       });
 
     return () => {
       active = false;
       actions.activeAssignmentCleared();
     };
-  }, [assignmentId, actions]);
+  }, [assignmentId, actions, reloadKey]);
 
   // Push initial document into Tiptap once both editor and assignment are ready
   useEffect(() => {
     if (!editor || !assignment || assignment.id !== assignmentId) return;
     if (loadedAssignmentIdRef.current === assignment.id) return;
     loadedAssignmentIdRef.current = assignment.id;
+    syncedDocVersionRef.current = externalDocVersion;
+    latestDocRef.current = assignment.doc;
     editor.commands.setContent(initialTiptapContent(assignment.doc), {
       emitUpdate: false,
     });
-  }, [editor, assignment, assignmentId]);
+  }, [editor, assignment, assignmentId, externalDocVersion]);
 
   // Sync external updates (Sapling Humanizer or Edit with AI) into the live Tiptap editor
   useEffect(() => {
-    if (!editor || !assignment || externalDocVersion === 0) return;
+    if (!editor || !assignment || assignment.id !== assignmentId) return;
+    if (externalDocVersion === syncedDocVersionRef.current) return;
+    syncedDocVersionRef.current = externalDocVersion;
+    latestDocRef.current = assignment.doc;
     editor.commands.setContent(initialTiptapContent(assignment.doc), {
       emitUpdate: false,
     });
-  }, [editor, assignment, externalDocVersion]);
+  }, [editor, assignment, assignmentId, externalDocVersion]);
 
   // Keep Sapling AI sentence-highlight decorations in sync without mutating document content
   const flaggedSentences = assignment?.latestScan?.flaggedSentences;
@@ -301,6 +366,30 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
     };
   }, [assignment, saveState, actions]);
 
+  if (loadError) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+        <p className="text-sm font-medium text-foreground">{loadError}</p>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={() => {
+              setLoadError(null);
+              setReloadKey((k) => k + 1);
+            }}
+          >
+            Try again
+          </Button>
+          <Button asChild size="sm" className="rounded-full">
+            <Link href="/assignments">Back to assignments</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!assignment || assignment.id !== assignmentId) {
     return (
       <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -312,16 +401,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
 
   const doc = assignment.doc;
   const wordCount = countBlocksWords(doc);
-
-  const currentStyleValue = editor?.isActive("heading", { level: 1 })
-    ? "h1"
-    : editor?.isActive("heading", { level: 2 })
-      ? "h2"
-      : editor?.isActive("heading", { level: 3 })
-        ? "h3"
-        : editor?.isActive("blockquote")
-          ? "quote"
-          : "paragraph";
+  const currentStyleValue = toolbarState?.blockStyle ?? "paragraph";
 
   const applyBlockStyle = (val: string) => {
     if (!editor) return;
@@ -339,7 +419,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
     if (!file || !editor) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
+      if (typeof reader.result === "string" && !editor.isDestroyed) {
         editor
           .chain()
           .focus()
@@ -350,7 +430,25 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
     reader.readAsDataURL(file);
   };
 
+  const retrySave = async () => {
+    actions.saveStateChanged("saving");
+    try {
+      await api.patch(`/assignments/${assignment.id}`, {
+        title: assignment.title.trim() || "Untitled assignment",
+        course: assignment.course,
+        status: assignment.status,
+        doc: assignment.doc,
+      });
+      actions.saveStateChanged("saved");
+      setActionError(null);
+    } catch (err) {
+      actions.saveStateChanged("error");
+      setActionError(getApiErrorMessage(err, "Failed to save changes."));
+    }
+  };
+
   const handleScan = async () => {
+    setActionError(null);
     actions.scanStarted();
     try {
       const { data } = await api.post<{ scan: AiScanResult }>(
@@ -359,14 +457,18 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
       );
       actions.scanCompleted(data.scan);
       userActions.creditsSpent(2);
-    } catch {
+    } catch (err) {
       actions.scanFailed();
+      setActionError(
+        getApiErrorMessage(err, "AI scan failed. Please try again."),
+      );
     }
   };
 
   const handleAiEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aiPrompt.trim() || isAiEditing) return;
+    setActionError(null);
     actions.aiEditStarted();
     try {
       const { data } = await api.post<{ doc: AssignmentDoc }>(
@@ -376,31 +478,57 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
           scope: aiScope,
           blockId:
             selectedBlockId ??
-            doc.blocks.find((b) => b.type === "paragraph")?.id,
-          modelId: aiModelId,
+            (doc.blocks ?? []).find((b) => b.type === "paragraph")?.id,
+          modelId: effectiveAiModelId || undefined,
           doc,
         },
       );
       actions.aiEditCompleted(data.doc);
       userActions.creditsSpent(2);
       setAiPrompt("");
-    } catch {
+    } catch (err) {
       actions.aiEditFailed();
+      setActionError(
+        getApiErrorMessage(err, "AI edit failed. Please try again."),
+      );
     }
   };
 
   const handleShare = async () => {
-    const { data } = await api.post<{ url: string }>("/share", {
-      assignmentId: assignment.id,
-    });
-    shareDialogOpened(data.url, assignment.title);
+    setActionError(null);
+    try {
+      const { data } = await api.post<{ url: string }>("/share", {
+        assignmentId: assignment.id,
+      });
+      shareDialogOpened(data.url, assignment.title);
+    } catch (err) {
+      setActionError(getApiErrorMessage(err, "Could not create a share link."));
+    }
   };
 
-  const handleExport = (format: "docx" | "pdf") => {
+  const handleExport = async (format: "docx" | "pdf") => {
+    setActionError(null);
+    if (saveState === "unsaved" || saveState === "error") {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      await retrySave();
+    }
     window.open(
       `/api/assignments/${assignment.id}/export?format=${format}`,
       "_blank",
     );
+  };
+
+  const openHeaderFooterDialog = () => {
+    setHfDraft({
+      headerLeft: doc.headerFooter?.headerLeft ?? "",
+      headerRight: doc.headerFooter?.headerRight ?? "1",
+      footerLeft: doc.headerFooter?.footerLeft ?? "",
+      footerRight: doc.headerFooter?.footerRight ?? "",
+    });
+    setHeaderFooterOpen(true);
   };
 
   const selectedParaNum =
@@ -446,26 +574,36 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
           </Link>
           <ChevronRightIcon className="hidden size-3.5 text-muted-foreground sm:inline" />
           <input
-            value={assignment.title}
+            value={assignment.title ?? ""}
             onChange={(e) => actions.titleChanged(e.target.value)}
             aria-label="Assignment title"
             className="min-w-0 flex-1 truncate bg-transparent font-medium outline-none sm:max-w-[280px]"
           />
-          <span className="hidden items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11.5px] text-muted-foreground md:inline-flex">
-            {saveState === "saving" ? (
-              <>
-                <Loader2Icon className="size-3 animate-spin" />
-                Saving
-              </>
-            ) : saveState === "unsaved" ? (
-              "Unsaved"
-            ) : (
-              <>
-                <CheckIcon className="size-3" />
-                Saved
-              </>
-            )}
-          </span>
+          {saveState === "error" ? (
+            <button
+              type="button"
+              onClick={retrySave}
+              className="hidden items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11.5px] font-medium text-destructive hover:bg-destructive/20 md:inline-flex"
+            >
+              Save failed · Retry
+            </button>
+          ) : (
+            <span className="hidden items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11.5px] text-muted-foreground md:inline-flex">
+              {saveState === "saving" ? (
+                <>
+                  <Loader2Icon className="size-3 animate-spin" />
+                  Saving
+                </>
+              ) : saveState === "unsaved" ? (
+                "Unsaved"
+              ) : (
+                <>
+                  <CheckIcon className="size-3" />
+                  Saved
+                </>
+              )}
+            </span>
+          )}
         </div>
 
         <span className="hidden font-mono text-xs text-muted-foreground lg:inline">
@@ -543,13 +681,27 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
       {/* Main workspace: Tiptap Canvas + Slide-over Scan / Humanizer Panel */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background/50 px-3 py-4 sm:px-6">
+          {actionError && (
+            <div className="mx-auto mb-3 flex w-full max-w-[780px] items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <span>{actionError}</span>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                aria-label="Dismiss error"
+                className="shrink-0 rounded p-0.5 hover:bg-destructive/15"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Tiptap Formatting & Action Toolbar */}
           <div className="sticky top-0 z-10 mx-auto mb-4 flex w-full max-w-[780px] flex-wrap items-center gap-1 rounded-xl border border-border bg-card/95 px-2 py-1.5 shadow-xs backdrop-blur-xs">
             <Button
               variant="ghost"
               size="icon"
               className="size-8"
-              disabled={!editor?.can().undo()}
+              disabled={!toolbarState?.canUndo}
               onClick={() => editor?.chain().focus().undo().run()}
               aria-label="Undo"
             >
@@ -559,7 +711,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
               variant="ghost"
               size="icon"
               className="size-8"
-              disabled={!editor?.can().redo()}
+              disabled={!toolbarState?.canRedo}
               onClick={() => editor?.chain().focus().redo().run()}
               aria-label="Redo"
             >
@@ -583,7 +735,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
 
             <select
               aria-label="Font family"
-              value={doc.font}
+              value={doc.font ?? "Source Serif 4"}
               onChange={(e) => {
                 const font = e.target.value;
                 actions.docChanged({ ...doc, font }, false);
@@ -599,7 +751,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
 
             <select
               aria-label="Font size"
-              value={doc.fontSize}
+              value={doc.fontSize ?? 11}
               onChange={(e) => {
                 const size = Number(e.target.value);
                 actions.docChanged({ ...doc, fontSize: size }, false);
@@ -617,7 +769,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
             <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
 
             <Button
-              variant={editor?.isActive("bold") ? "secondary" : "ghost"}
+              variant={toolbarState?.isBold ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
               onClick={() => editor?.chain().focus().toggleBold().run()}
@@ -626,7 +778,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
               <BoldIcon className="size-3.5" strokeWidth={2} />
             </Button>
             <Button
-              variant={editor?.isActive("italic") ? "secondary" : "ghost"}
+              variant={toolbarState?.isItalic ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
               onClick={() => editor?.chain().focus().toggleItalic().run()}
@@ -635,7 +787,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
               <ItalicIcon className="size-3.5" strokeWidth={2} />
             </Button>
             <Button
-              variant={editor?.isActive("underline") ? "secondary" : "ghost"}
+              variant={toolbarState?.isUnderline ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
               onClick={() => editor?.chain().focus().toggleUnderline().run()}
@@ -649,18 +801,26 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
             <div className="hidden items-center gap-0.5 md:flex">
               {(
                 [
-                  { align: "left", Icon: AlignLeftIcon },
-                  { align: "center", Icon: AlignCenterIcon },
-                  { align: "right", Icon: AlignRightIcon },
+                  {
+                    align: "left",
+                    Icon: AlignLeftIcon,
+                    active: toolbarState?.alignLeft ?? false,
+                  },
+                  {
+                    align: "center",
+                    Icon: AlignCenterIcon,
+                    active: toolbarState?.alignCenter ?? false,
+                  },
+                  {
+                    align: "right",
+                    Icon: AlignRightIcon,
+                    active: toolbarState?.alignRight ?? false,
+                  },
                 ] as const
-              ).map(({ align, Icon }) => (
+              ).map(({ align, Icon, active }) => (
                 <Button
                   key={align}
-                  variant={
-                    editor?.isActive({ textAlign: align })
-                      ? "secondary"
-                      : "ghost"
-                  }
+                  variant={active ? "secondary" : "ghost"}
                   size="icon"
                   className="size-8"
                   onClick={() =>
@@ -672,7 +832,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                 </Button>
               ))}
               <Button
-                variant={editor?.isActive("bulletList") ? "secondary" : "ghost"}
+                variant={toolbarState?.isBulletList ? "secondary" : "ghost"}
                 size="icon"
                 className="size-8"
                 onClick={() => editor?.chain().focus().toggleBulletList().run()}
@@ -681,9 +841,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                 <ListIcon className="size-3.5" strokeWidth={1.75} />
               </Button>
               <Button
-                variant={
-                  editor?.isActive("orderedList") ? "secondary" : "ghost"
-                }
+                variant={toolbarState?.isOrderedList ? "secondary" : "ghost"}
                 size="icon"
                 className="size-8"
                 onClick={() =>
@@ -773,7 +931,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                 >
                   Page break
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setHeaderFooterOpen(true)}>
+                <DropdownMenuItem onClick={openHeaderFooterDialog}>
                   Header & footer
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -797,7 +955,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
               )}
 
             <input
-              value={doc.metaLine}
+              value={doc.metaLine ?? ""}
               onChange={(e) =>
                 actions.docChanged({ ...doc, metaLine: e.target.value }, false)
               }
@@ -876,18 +1034,16 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
 
               <div className="mt-2 flex items-center justify-between">
                 <select
-                  value={aiModelId}
+                  value={effectiveAiModelId}
                   onChange={(e) => setAiModelId(e.target.value)}
                   aria-label="AI model"
                   className="h-8 rounded-full bg-transparent px-2 text-xs text-muted-foreground outline-none hover:bg-muted"
                 >
-                  {models
-                    .filter((m) => !m.locked)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
+                  {unlockedModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
                 </select>
                 <Button
                   type="submit"

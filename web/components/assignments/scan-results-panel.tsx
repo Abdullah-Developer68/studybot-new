@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import axios from "axios";
 import { Loader2Icon, ScanSearchIcon, SparklesIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
@@ -15,6 +16,14 @@ import {
 } from "@/zustand/stores/assignments-store";
 import { useUserActions, useUserSettings } from "@/zustand/stores/user-store";
 import { AiScoreRing } from "./ai-score-ring";
+
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
+}
 
 // Slide-over AI detection scan results panel matching Figcraft 02i
 export function ScanResultsPanel() {
@@ -45,9 +54,9 @@ export function ScanResultsPanel() {
       );
       actions.scanCompleted(data.scan);
       userActions.creditsSpent(2);
-    } catch {
+    } catch (err) {
       actions.scanFailed();
-      setError("Scan failed. Please try again.");
+      setError(getApiErrorMessage(err, "Scan failed. Please try again."));
     }
   };
 
@@ -68,9 +77,9 @@ export function ScanResultsPanel() {
       );
       actions.humanizeCompleted(data.doc, data.engine);
       userActions.creditsSpent(3);
-    } catch {
+    } catch (err) {
       actions.humanizeFailed();
-      setError("Could not rewrite paragraph.");
+      setError(getApiErrorMessage(err, "Could not rewrite paragraph."));
     } finally {
       setRewritingId(null);
     }
@@ -95,6 +104,12 @@ export function ScanResultsPanel() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+        {error && (
+          <p className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+
         {isScanning ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
             <Loader2Icon className="size-7 animate-spin text-muted-foreground" />
@@ -118,12 +133,6 @@ export function ScanResultsPanel() {
           </div>
         ) : (
           <div className="flex flex-col gap-5">
-            {error && (
-              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {error}
-              </p>
-            )}
-
             <div className="flex items-center gap-4">
               <AiScoreRing
                 aiPct={scan.aiPct}
@@ -188,73 +197,81 @@ export function ScanResultsPanel() {
                 Results by paragraph
               </p>
 
-              {scan.paragraphs.map((p) => {
-                const ignored = ignoredBlockIds.includes(p.blockId);
-                return (
-                  <div
-                    key={p.blockId}
-                    className={cn(
-                      "rounded-xl border border-border bg-card p-3.5 transition-opacity",
-                      ignored && "opacity-50",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-[13.5px] font-medium">
-                        <span
-                          className={cn(
-                            "size-2 rounded-full",
-                            p.level === "ai"
-                              ? "bg-red-600"
-                              : p.level === "mixed"
-                                ? "bg-amber-500"
-                                : "bg-emerald-600",
-                          )}
-                        />
-                        Paragraph {p.index}
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {p.level === "human" ? "Human" : `${p.aiPct}% AI`}
-                      </span>
-                    </div>
-
-                    {p.level !== "human" && (
-                      <>
-                        <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
-                          “{p.preview}”
-                        </p>
-                        <div className="mt-3 flex items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={isHumanizing || rewritingId === p.blockId}
-                            onClick={() => rewriteSingleParagraph(p.blockId)}
-                            className="h-7 rounded-full px-3 text-xs"
-                          >
-                            {rewritingId === p.blockId ? (
-                              <>
-                                <Loader2Icon className="mr-1 size-3 animate-spin" />
-                                Rewriting…
-                              </>
-                            ) : (
-                              "Rewrite"
+              {scan.paragraphs.length === 0 ? (
+                <p className="rounded-xl border border-border bg-card p-3.5 text-xs text-muted-foreground">
+                  No body paragraphs found to analyze yet.
+                </p>
+              ) : (
+                scan.paragraphs.map((p) => {
+                  const ignored = ignoredBlockIds.includes(p.blockId);
+                  return (
+                    <div
+                      key={p.blockId}
+                      className={cn(
+                        "rounded-xl border border-border bg-card p-3.5 transition-opacity",
+                        ignored && "opacity-50",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-[13.5px] font-medium">
+                          <span
+                            className={cn(
+                              "size-2 rounded-full",
+                              p.level === "ai"
+                                ? "bg-red-600"
+                                : p.level === "mixed"
+                                  ? "bg-amber-500"
+                                  : "bg-emerald-600",
                             )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              actions.paragraphIgnoredToggled(p.blockId)
-                            }
-                            className="h-7 rounded-full px-3 text-xs text-muted-foreground"
-                          >
-                            {ignored ? "Restore" : "Ignore"}
-                          </Button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+                          />
+                          Paragraph {p.index}
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {p.level === "human" ? "Human" : `${p.aiPct}% AI`}
+                        </span>
+                      </div>
+
+                      {p.level !== "human" && (
+                        <>
+                          <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                            “{p.preview}”
+                          </p>
+                          <div className="mt-3 flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={
+                                isHumanizing || rewritingId === p.blockId
+                              }
+                              onClick={() => rewriteSingleParagraph(p.blockId)}
+                              className="h-7 rounded-full px-3 text-xs"
+                            >
+                              {rewritingId === p.blockId ? (
+                                <>
+                                  <Loader2Icon className="mr-1 size-3 animate-spin" />
+                                  Rewriting…
+                                </>
+                              ) : (
+                                "Rewrite"
+                              )}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                actions.paragraphIgnoredToggled(p.blockId)
+                              }
+                              className="h-7 rounded-full px-3 text-xs text-muted-foreground"
+                            >
+                              {ignored ? "Restore" : "Ignore"}
+                            </Button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         )}
@@ -267,7 +284,7 @@ export function ScanResultsPanel() {
           onClick={runScanAgain}
           className="h-10 flex-1 rounded-full text-sm"
         >
-          {isScanning ? "Scanning…" : "Scan again"}
+          {isScanning ? "Scanning…" : scan ? "Scan again" : "Scan document"}
         </Button>
         <Button
           disabled={flaggedParagraphs.length === 0 || isScanning}

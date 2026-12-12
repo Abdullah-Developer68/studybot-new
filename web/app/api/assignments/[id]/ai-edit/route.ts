@@ -5,11 +5,15 @@ import { db } from "@/drizzle";
 import { assignments, creditLedger } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { docToPlainText, markdownToBlocks } from "@/lib/document";
-import { generateTextWithFallback } from "@/lib/openrouter";
+import {
+  DEFAULT_FREE_MODEL_ID,
+  generateTextWithFallback,
+} from "@/lib/openrouter";
 import {
   applyRewrittenBlocksToTiptap,
   blocksToTiptapJson,
 } from "@/lib/tiptap-doc";
+import { isValidUuid } from "@/lib/utils";
 import type { AssignmentDoc } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -25,6 +29,12 @@ const aiEditSchema = z.object({
 // Edits either one selected block or the entire assignment document via OpenRouter
 export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Assignment not found" } },
+      { status: 404 },
+    );
+  }
   const userId = session.user.id;
 
   const body = await req.json().catch(() => ({}));
@@ -51,60 +61,73 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
 
   const currentDoc: AssignmentDoc =
     parsed.data.doc ?? (assignment.doc as AssignmentDoc);
-  const modelId = parsed.data.modelId ?? "gpt-6-luna";
+  const modelId = parsed.data.modelId ?? DEFAULT_FREE_MODEL_ID;
 
   let nextDoc: AssignmentDoc = currentDoc;
 
-  if (parsed.data.scope === "block" && parsed.data.blockId) {
-    const target =
-      currentDoc.blocks.find((b) => b.id === parsed.data.blockId) ??
-      currentDoc.blocks.find((b) => b.type === "paragraph");
-    if (!target) {
-      return Response.json(
-        {
-          error: { code: "NOT_FOUND", message: "Selected paragraph not found" },
-        },
-        { status: 404 },
+  try {
+    if (parsed.data.scope === "block" && parsed.data.blockId) {
+      const blocks = currentDoc.blocks ?? [];
+      const target =
+        blocks.find((b) => b.id === parsed.data.blockId) ??
+        blocks.find((b) => b.type === "paragraph");
+      if (!target) {
+        return Response.json(
+          {
+            error: {
+              code: "NOT_FOUND",
+              message: "Selected paragraph not found",
+            },
+          },
+          { status: 404 },
+        );
+      }
+
+      const edited = await generateTextWithFallback({
+        modelId,
+        system:
+          "You are an academic writing assistant. Edit ONLY the given paragraph according to the student's instruction. Return ONLY the revised paragraph text with no extra commentary.",
+        prompt: `Instruction: ${parsed.data.prompt}\n\nParagraph:\n${target.text}`,
+        maxOutputTokens: 1200,
+      });
+
+      const updatedBlocks = blocks.map((b) =>
+        b.id === target.id ? { ...b, text: edited.trim() } : b,
       );
+      const nextTiptapJson = applyRewrittenBlocksToTiptap(
+        currentDoc.tiptapJson as JSONContent | undefined,
+        new Map([[target.id, edited.trim()]]),
+        updatedBlocks,
+      );
+      nextDoc = {
+        ...currentDoc,
+        blocks: updatedBlocks,
+        tiptapJson: nextTiptapJson as Record<string, unknown>,
+      };
+    } else {
+      const plain = docToPlainText(currentDoc);
+      const editedMd = await generateTextWithFallback({
+        modelId,
+        system:
+          "You are an academic writing assistant. Revise or expand the assignment according to the student's instruction. Use simple Markdown (# Title, ## Headings, normal paragraphs). Return ONLY the updated document markdown.",
+        prompt: `Instruction: ${parsed.data.prompt}\n\nCurrent document:\n${plain}`,
+        maxOutputTokens: 2048,
+      });
+
+      const newBlocks = markdownToBlocks(editedMd);
+      nextDoc = {
+        ...currentDoc,
+        blocks: newBlocks,
+        tiptapJson: blocksToTiptapJson(newBlocks) as Record<string, unknown>,
+      };
     }
-
-    const edited = await generateTextWithFallback({
-      modelId,
-      system:
-        "You are an academic writing assistant. Edit ONLY the given paragraph according to the student's instruction. Return ONLY the revised paragraph text with no extra commentary.",
-      prompt: `Instruction: ${parsed.data.prompt}\n\nParagraph:\n${target.text}`,
-      maxOutputTokens: 800,
-    });
-
-    const updatedBlocks = currentDoc.blocks.map((b) =>
-      b.id === target.id ? { ...b, text: edited.trim() } : b,
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "AI edit failed. Please try again.";
+    return Response.json(
+      { error: { code: "AI_EDIT_FAILED", message } },
+      { status: 502 },
     );
-    const nextTiptapJson = applyRewrittenBlocksToTiptap(
-      currentDoc.tiptapJson as JSONContent | undefined,
-      new Map([[target.id, edited.trim()]]),
-      updatedBlocks,
-    );
-    nextDoc = {
-      ...currentDoc,
-      blocks: updatedBlocks,
-      tiptapJson: nextTiptapJson as Record<string, unknown>,
-    };
-  } else {
-    const plain = docToPlainText(currentDoc);
-    const editedMd = await generateTextWithFallback({
-      modelId,
-      system:
-        "You are an academic writing assistant. Revise or expand the assignment according to the student's instruction. Use simple Markdown (# Title, ## Headings, normal paragraphs). Return ONLY the updated document markdown.",
-      prompt: `Instruction: ${parsed.data.prompt}\n\nCurrent document:\n${plain}`,
-      maxOutputTokens: 2000,
-    });
-
-    const newBlocks = markdownToBlocks(editedMd);
-    nextDoc = {
-      ...currentDoc,
-      blocks: newBlocks,
-      tiptapJson: blocksToTiptapJson(newBlocks) as Record<string, unknown>,
-    };
   }
 
   await db

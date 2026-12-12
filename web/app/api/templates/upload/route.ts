@@ -4,11 +4,30 @@ import { withSession } from "@/lib/api-auth";
 import { extractUploadedFileText } from "@/lib/document";
 import type { TemplateCategory, TemplatePageSetup } from "@/types/template";
 
+const VALID_CATEGORIES = new Set<TemplateCategory>([
+  "essay",
+  "lab_report",
+  "report",
+  "cover_page",
+]);
+
 export const POST = withSession(async (req, _ctx, session) => {
-  const formData = await req.formData();
+  const formData = await req.formData().catch(() => null);
+  if (!formData) {
+    return Response.json(
+      {
+        error: { code: "BAD_REQUEST", message: "Invalid multipart form data" },
+      },
+      { status: 400 },
+    );
+  }
   const file = formData.get("file");
-  const category = (formData.get("category")?.toString() ||
-    "essay") as TemplateCategory;
+  const rawCategory = formData.get("category")?.toString() || "essay";
+  const category: TemplateCategory = VALID_CATEGORIES.has(
+    rawCategory as TemplateCategory,
+  )
+    ? (rawCategory as TemplateCategory)
+    : "essay";
   const customName = formData.get("name")?.toString().trim();
 
   if (!(file instanceof File)) {
@@ -18,8 +37,28 @@ export const POST = withSession(async (req, _ctx, session) => {
     );
   }
 
+  if (file.size > 10 * 1024 * 1024) {
+    return Response.json(
+      { error: { code: "TOO_LARGE", message: "Max file size is 10 MB" } },
+      { status: 400 },
+    );
+  }
+
   const buffer = Buffer.from(await file.arrayBuffer());
-  const extracted = await extractUploadedFileText(file.name, buffer);
+  let extracted: Awaited<ReturnType<typeof extractUploadedFileText>>;
+  try {
+    extracted = await extractUploadedFileText(file.name, buffer);
+  } catch {
+    return Response.json(
+      {
+        error: {
+          code: "PARSE_FAILED",
+          message: "Could not read the uploaded template file",
+        },
+      },
+      { status: 400 },
+    );
+  }
 
   const [savedFile] = await db
     .insert(files)

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/drizzle";
 import { templateFields, templates, userSettings } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { isValidUuid } from "@/lib/utils";
 import type { TemplatePageSetup } from "@/types/template";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -39,6 +40,12 @@ const patchTemplateSchema = z.object({
 
 export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Template not found" } },
+      { status: 404 },
+    );
+  }
   const userId = session.user.id;
 
   const [tpl] = await db
@@ -92,6 +99,12 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
 
 export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Template not found" } },
+      { status: 404 },
+    );
+  }
   const userId = session.user.id;
   const body = await req.json().catch(() => ({}));
   const parsed = patchTemplateSchema.safeParse(body);
@@ -194,6 +207,12 @@ export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
 
 export const DELETE = withSession<RouteCtx>(async (_req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Template not found" } },
+      { status: 404 },
+    );
+  }
   const deleted = await db
     .delete(templates)
     .where(and(eq(templates.id, id), eq(templates.userId, session.user.id)))

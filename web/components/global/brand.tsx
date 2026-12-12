@@ -1,6 +1,23 @@
-import { PenToolIcon } from "lucide-react";
+import {
+  CpuIcon,
+  DropletsIcon,
+  PenToolIcon,
+  RouteIcon,
+  SparklesIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ProviderId } from "@/types/model";
+
+const MASK_PROVIDERS = new Set<ProviderId>([
+  "openai",
+  "anthropic",
+  "gemini",
+  "meta",
+  "deepseek",
+  "mistral",
+  "qwen",
+  "grok",
+]);
 
 // StudyBot logo mark
 export function StudyBotMark({
@@ -22,7 +39,7 @@ export function StudyBotMark({
   );
 }
 
-// Uses CSS mask so the logo matches the current text color
+// Uses CSS mask for bundled SVG icons and inline icons for free OpenRouter providers
 export function ProviderLogo({
   provider,
   className,
@@ -30,6 +47,43 @@ export function ProviderLogo({
   provider: ProviderId;
   className?: string;
 }) {
+  if (provider === "nvidia") {
+    return (
+      <CpuIcon
+        aria-hidden
+        className={cn("size-5 shrink-0", className)}
+        strokeWidth={1.75}
+      />
+    );
+  }
+  if (provider === "openrouter") {
+    return (
+      <RouteIcon
+        aria-hidden
+        className={cn("size-5 shrink-0", className)}
+        strokeWidth={1.75}
+      />
+    );
+  }
+  if (provider === "liquid") {
+    return (
+      <DropletsIcon
+        aria-hidden
+        className={cn("size-5 shrink-0", className)}
+        strokeWidth={1.75}
+      />
+    );
+  }
+  if (!MASK_PROVIDERS.has(provider)) {
+    return (
+      <SparklesIcon
+        aria-hidden
+        className={cn("size-5 shrink-0", className)}
+        strokeWidth={1.75}
+      />
+    );
+  }
+
   return (
     <span
       aria-hidden

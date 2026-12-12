@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle";
-import { userSettings, users } from "@/drizzle/schema";
+import { models, templates, userSettings, users } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { ensureSystemSeeded } from "@/lib/seed";
 
 const patchSettingsSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
@@ -49,6 +50,45 @@ export const PATCH = withSession(async (req, _ctx, session) => {
       { error: { code: "BAD_REQUEST", message: "Invalid settings payload" } },
       { status: 400 },
     );
+  }
+
+  if (parsed.data.defaultModelId) {
+    await ensureSystemSeeded();
+    const [modelRow] = await db
+      .select({ id: models.id })
+      .from(models)
+      .where(
+        and(
+          eq(models.id, parsed.data.defaultModelId),
+          eq(models.isEnabled, true),
+        ),
+      )
+      .limit(1);
+    if (!modelRow) {
+      return Response.json(
+        { error: { code: "BAD_REQUEST", message: "Unknown default model" } },
+        { status: 400 },
+      );
+    }
+  }
+
+  if (parsed.data.defaultTemplateId) {
+    const [tplRow] = await db
+      .select({ id: templates.id })
+      .from(templates)
+      .where(
+        and(
+          eq(templates.id, parsed.data.defaultTemplateId),
+          or(isNull(templates.userId), eq(templates.userId, userId)),
+        ),
+      )
+      .limit(1);
+    if (!tplRow) {
+      return Response.json(
+        { error: { code: "BAD_REQUEST", message: "Unknown default template" } },
+        { status: 400 },
+      );
+    }
   }
 
   if (parsed.data.name !== undefined || parsed.data.image !== undefined) {

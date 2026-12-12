@@ -5,7 +5,15 @@ import { extractUploadedFileText } from "@/lib/document";
 import type { AttachmentKind } from "@/types/chat";
 
 export const POST = withSession(async (req, _ctx, session) => {
-  const formData = await req.formData();
+  const formData = await req.formData().catch(() => null);
+  if (!formData) {
+    return Response.json(
+      {
+        error: { code: "BAD_REQUEST", message: "Invalid multipart form data" },
+      },
+      { status: 400 },
+    );
+  }
   const file = formData.get("file");
 
   if (!(file instanceof File)) {
@@ -23,7 +31,20 @@ export const POST = withSession(async (req, _ctx, session) => {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const extracted = await extractUploadedFileText(file.name, buffer);
+  let extracted: Awaited<ReturnType<typeof extractUploadedFileText>>;
+  try {
+    extracted = await extractUploadedFileText(file.name, buffer);
+  } catch {
+    return Response.json(
+      {
+        error: {
+          code: "PARSE_FAILED",
+          message: "Could not read the uploaded file",
+        },
+      },
+      { status: 400 },
+    );
+  }
 
   const [saved] = await db
     .insert(files)

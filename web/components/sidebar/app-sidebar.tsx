@@ -65,12 +65,16 @@ import {
   useAssignmentsActions,
   useAssignmentSearchQuery,
 } from "@/zustand/stores/assignments-store";
+import { useComposerActions } from "@/zustand/stores/composer-store";
+import { useConversationActions } from "@/zustand/stores/conversation-store";
+import { useSkillsActions } from "@/zustand/stores/skills-store";
 import {
   useTemplates,
   useTemplatesActions,
   useTemplateSearchQuery,
   useTemplateStarredOnly,
 } from "@/zustand/stores/templates-store";
+import { useThreadsActions } from "@/zustand/stores/threads-store";
 import {
   useExpandSidebar,
   useIsSheetOpen,
@@ -299,10 +303,14 @@ function RecentAssignmentsList() {
     : items;
 
   const deleteAssignment = async (id: string) => {
-    await api.delete(`/assignments/${id}`);
-    assignmentRemoved(id);
-    if (pathname === `/assignments/${id}`) {
-      router.push("/assignments");
+    try {
+      await api.delete(`/assignments/${encodeURIComponent(id)}`);
+      assignmentRemoved(id);
+      if (pathname === `/assignments/${id}`) {
+        router.push("/assignments");
+      }
+    } catch {
+      // Ignore transient failure
     }
   };
 
@@ -689,11 +697,25 @@ function AccountButton({ inSheet }: { inSheet: boolean }) {
   const user = useUser();
   const { signedOut } = useUserActions();
   const { sheetClosed } = useUIActions();
+  const { conversationCleared } = useConversationActions();
+  const { composerCleared } = useComposerActions();
+  const { threadsLoaded } = useThreadsActions();
+  const { skillsLoaded } = useSkillsActions();
+  const { assignmentsLoaded, activeAssignmentCleared } =
+    useAssignmentsActions();
+  const { templatesLoaded } = useTemplatesActions();
   const router = useRouter();
 
   const handleSignOut = async () => {
     await authClient.signOut().catch(() => {});
     signedOut();
+    conversationCleared();
+    composerCleared();
+    threadsLoaded([]);
+    skillsLoaded([]);
+    assignmentsLoaded([]);
+    activeAssignmentCleared();
+    templatesLoaded([]);
     sheetClosed();
     router.replace("/sign-in");
     router.refresh();

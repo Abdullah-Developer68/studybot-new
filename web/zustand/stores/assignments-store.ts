@@ -108,12 +108,14 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
     assignmentSummaryUpdated: (id, patch) =>
       set((s) => ({
         items: s.items.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+        active: s.active?.id === id ? { ...s.active, ...patch } : s.active,
       })),
     activeAssignmentLoaded: (detail) =>
       set({
         active: detail,
         saveState: "saved",
         ignoredBlockIds: [],
+        externalDocVersion: 0,
         undoStack: [],
         redoStack: [],
         selectedBlockId:
@@ -124,6 +126,9 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
         active: null,
         rightPanel: null,
         isAiFloatOpen: false,
+        selectedBlockId: null,
+        ignoredBlockIds: [],
+        externalDocVersion: 0,
         undoStack: [],
         redoStack: [],
       }),

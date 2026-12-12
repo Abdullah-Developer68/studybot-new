@@ -1,13 +1,28 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/drizzle";
-import { userFavouriteModels } from "@/drizzle/schema";
+import { models, userFavouriteModels } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { ensureSystemSeeded } from "@/lib/seed";
 
 type RouteCtx = { params: Promise<{ modelId: string }> };
 
 export const POST = withSession<RouteCtx>(async (_req, ctx, session) => {
   const { modelId } = await ctx.params;
   const userId = session.user.id;
+  await ensureSystemSeeded();
+
+  const [modelRow] = await db
+    .select({ id: models.id })
+    .from(models)
+    .where(and(eq(models.id, modelId), eq(models.isEnabled, true)))
+    .limit(1);
+
+  if (!modelRow) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Model not found" } },
+      { status: 404 },
+    );
+  }
 
   const existing = await db
     .select({ modelId: userFavouriteModels.modelId })

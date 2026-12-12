@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Loader2Icon } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { ChatInput } from "@/components/chat/composer/chat-input";
+import { streamChatReply } from "@/components/chat/stream-chat";
 import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 import { api } from "@/lib/api-client";
@@ -14,6 +15,7 @@ import {
   useActiveConversation,
   useConversationActions,
   useConversationError,
+  useConversationErrorChatId,
   useIsConversationLoading,
   useIsStreaming,
   useMessages,
@@ -21,6 +23,8 @@ import {
   useStreamingText,
 } from "@/zustand/stores/conversation-store";
 import { useSelectedModel } from "@/zustand/stores/models-store";
+import { useThreadsActions } from "@/zustand/stores/threads-store";
+import { useUserActions } from "@/zustand/stores/user-store";
 import { AssistantMessage, UserMessage } from "./chat-messages";
 
 // Displays the active chat's persisted messages plus live streamed assistant tokens
@@ -33,13 +37,18 @@ export function Conversation() {
   const streamingChatId = useStreamingChatId();
   const streamingText = useStreamingText();
   const error = useConversationError();
+  const errorChatId = useConversationErrorChatId();
   const selectedModel = useSelectedModel();
   const webSearch = useIsWebSearchOn();
   const actions = useConversationActions();
+  const threadsActions = useThreadsActions();
+  const userActions = useUserActions();
   const [attachScroll, scrollbar] = useScrollbar<HTMLElement>();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const isStreamingThisChat = isStreaming && streamingChatId === chatId;
+  const visibleError =
+    error && (errorChatId === null || errorChatId === chatId) ? error : null;
 
   useEffect(() => {
     if (!chatId) return;
@@ -47,17 +56,19 @@ export function Conversation() {
     if (getStreamingChatId() === chatId) return;
 
     let active = true;
-    actions.loadStarted();
+    actions.loadStarted(chatId);
 
     api
-      .get<{ conversation: ConversationType }>(`/chats/${chatId}`)
+      .get<{ conversation: ConversationType }>(
+        `/chats/${encodeURIComponent(chatId)}`,
+      )
       .then(({ data }) => {
         if (!active) return;
         actions.conversationLoaded(data.conversation);
       })
       .catch(() => {
         if (!active) return;
-        actions.streamFailed("Could not load this conversation.");
+        actions.streamFailed("Could not load this conversation.", chatId);
       });
 
     return () => {
@@ -75,46 +86,17 @@ export function Conversation() {
     if (!lastUser || lastUser.role !== "user") return;
 
     actions.streamStarted(chatId);
-    try {
-      const res = await fetch(`/api/chats/${chatId}/stream`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: lastUser.text,
-          modelId: selectedModel.id,
-          webSearch,
-          regenerate: true,
-        }),
-      });
-      if (!res.ok || !res.body) throw new Error("Regenerate failed");
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let streamed = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        if (chunk) {
-          streamed += chunk;
-          if (!streamed.startsWith("__STUDYBOT_ERROR__:")) {
-            actions.streamChunkAppended(chunk);
-          }
-        }
-      }
-      if (streamed.startsWith("__STUDYBOT_ERROR__:")) {
-        actions.streamFailed(
-          streamed.replace("__STUDYBOT_ERROR__:", "").trim(),
-        );
-        return;
-      }
-      const { data } = await api.get<{ conversation: ConversationType }>(
-        `/chats/${chatId}`,
-      );
-      actions.streamCompleted(data.conversation);
-    } catch {
-      actions.streamFailed("Failed to regenerate reply. Please try again.");
-    }
+    await streamChatReply({
+      chatId,
+      text: lastUser.text,
+      modelId: selectedModel.id,
+      modelCost: selectedModel.cost,
+      webSearch,
+      regenerate: true,
+      conversationActions: actions,
+      threadsActions,
+      userActions,
+    });
   };
 
   const showingWrongChat =
@@ -153,7 +135,9 @@ export function Conversation() {
           {isStreamingThisChat && (
             <div className="flex flex-col gap-3 text-[14.5px] leading-[1.65]">
               {streamingText ? (
-                <Streamdown>{streamingText}</Streamdown>
+                <div className="prose-studybot text-[14.5px] leading-[1.65] [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3.5 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p:first-child]:mt-0 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/60 [&_pre]:p-3.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-md [&_table]:border [&_table]:border-border [&_table]:text-[13px] [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:bg-background [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5">
+                  <Streamdown>{streamingText}</Streamdown>
+                </div>
               ) : (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2Icon className="size-4 animate-spin" />
@@ -163,9 +147,9 @@ export function Conversation() {
             </div>
           )}
 
-          {error && (
+          {visibleError && (
             <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
-              {error}
+              {visibleError}
             </p>
           )}
 

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import axios from "axios";
 import {
   ArrowUpIcon,
   BoxIcon,
@@ -11,6 +12,7 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
+import { streamChatReply } from "@/components/chat/stream-chat";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,12 +28,13 @@ import { useIsMobile } from "@/hooks/use-media-query";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import type { Attachment, Conversation, Thread } from "@/types/chat";
+import type { Attachment, Thread } from "@/types/chat";
 import {
   CREATE_SKILL_OPTION,
   useCanSend,
   useComposerActions,
   useComposerText,
+  useFilteredSkills,
   useHighlightedOptionId,
   useIsCreateSkillOpen,
   useIsSkillsMenuOpen,
@@ -46,7 +49,6 @@ import {
   useIsStreaming,
 } from "@/zustand/stores/conversation-store";
 import { useSelectedModel } from "@/zustand/stores/models-store";
-import { useSkills } from "@/zustand/stores/skills-store";
 import { useTemplates } from "@/zustand/stores/templates-store";
 import { useThreadsActions } from "@/zustand/stores/threads-store";
 import { useUserActions } from "@/zustand/stores/user-store";
@@ -58,95 +60,6 @@ import {
   skillOptionDomId,
 } from "./skills-menu";
 
-// Runs outside component lifecycle so navigating from /chat to /chat/[id] never aborts the stream
-async function streamReplyToStore(params: {
-  chatId: string;
-  text: string;
-  modelId: string;
-  modelCost: number;
-  skillId: string | null;
-  templateId: string | null;
-  fileIds: string[];
-  webSearch: boolean;
-  conversationActions: ReturnType<typeof useConversationActions>;
-  threadsActions: ReturnType<typeof useThreadsActions>;
-  userActions: ReturnType<typeof useUserActions>;
-}) {
-  const {
-    chatId,
-    text,
-    modelId,
-    modelCost,
-    skillId,
-    templateId,
-    fileIds,
-    webSearch,
-    conversationActions,
-    threadsActions,
-    userActions,
-  } = params;
-
-  try {
-    const res = await fetch(`/api/chats/${chatId}/stream`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text,
-        modelId,
-        skillId,
-        templateId,
-        fileIds,
-        webSearch,
-      }),
-    });
-
-    if (!res.ok || !res.body) {
-      throw new Error(`Request failed (${res.status})`);
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let streamed = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = decoder.decode(value, { stream: true });
-      if (chunk) {
-        streamed += chunk;
-        if (!streamed.startsWith("__STUDYBOT_ERROR__:")) {
-          conversationActions.streamChunkAppended(chunk);
-        }
-      }
-    }
-
-    if (streamed.startsWith("__STUDYBOT_ERROR__:")) {
-      conversationActions.streamFailed(
-        streamed.replace("__STUDYBOT_ERROR__:", "").trim(),
-      );
-      return;
-    }
-
-    userActions.creditsSpent(modelCost);
-
-    const { data } = await api.get<{ conversation: Conversation }>(
-      `/chats/${chatId}`,
-    );
-    conversationActions.streamCompleted(data.conversation);
-    threadsActions.threadUpdated({
-      id: data.conversation.id,
-      title: data.conversation.title,
-      course: data.conversation.course,
-      updatedAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    const msg =
-      err instanceof Error
-        ? err.message
-        : "Failed to get a response. Please try again.";
-    conversationActions.streamFailed(msg);
-  }
-}
-
 export function ChatInput({ className }: { className?: string }) {
   const router = useRouter();
   const activeChatId = useActiveChatId();
@@ -154,6 +67,7 @@ export function ChatInput({ className }: { className?: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuId = useId();
   const [attachTextScroll, textScrollbar] = useScrollbar<HTMLTextAreaElement>();
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const isMobile = useIsMobile();
   const isNewChat = activeChatId === null;
   const text = useComposerText();
@@ -163,7 +77,7 @@ export function ChatInput({ className }: { className?: string }) {
   const isUploadingFile = useIsUploadingFile();
   const webSearch = useIsWebSearchOn();
   const menuOpen = useIsSkillsMenuOpen();
-  const skills = useSkills();
+  const skills = useFilteredSkills();
   const templates = useTemplates();
   const selectedModel = useSelectedModel();
   const highlighted = useHighlightedOptionId();
@@ -174,6 +88,14 @@ export function ChatInput({ className }: { className?: string }) {
   const conversationActions = useConversationActions();
   const threadsActions = useThreadsActions();
   const userActions = useUserActions();
+
+  const attachTextarea = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      textareaRef.current = node;
+      attachTextScroll(node);
+    },
+    [attachTextScroll],
+  );
 
   const pickedTemplate =
     templates.find((t) => t.id === pickedTemplateId) ?? null;
@@ -190,6 +112,7 @@ export function ChatInput({ className }: { className?: string }) {
     e.target.value = "";
     if (!file) return;
 
+    setUploadError(null);
     actions.uploadStarted();
     try {
       const form = new FormData();
@@ -200,14 +123,24 @@ export function ChatInput({ className }: { className?: string }) {
         { headers: { "Content-Type": "multipart/form-data" } },
       );
       actions.attachmentAdded(data.file);
-    } catch {
+    } catch (err) {
       actions.uploadFailed();
+      const msg = axios.isAxiosError(err)
+        ? err.response?.data?.error?.message
+        : undefined;
+      setUploadError(msg || "Could not upload file. Please try another file.");
     }
   };
 
   const handleSend = async () => {
     if (!canSend || isStreaming) return;
 
+    const draft = {
+      text,
+      pickedSkillId: skill?.id ?? null,
+      pickedTemplateId,
+      pendingAttachments,
+    };
     const promptText =
       text.trim() ||
       (skill ? `Apply /${skill.command}` : "Review the attached file.");
@@ -215,6 +148,8 @@ export function ChatInput({ className }: { className?: string }) {
     const templateToUse = pickedTemplate;
     const filesToSend = pendingAttachments;
 
+    setUploadError(null);
+    conversationActions.errorCleared();
     actions.composerCleared();
 
     try {
@@ -256,7 +191,7 @@ export function ChatInput({ className }: { className?: string }) {
         conversationActions.streamStarted(targetChatId);
       }
 
-      void streamReplyToStore({
+      void streamChatReply({
         chatId: targetChatId,
         text: promptText,
         modelId: selectedModel.id,
@@ -269,9 +204,15 @@ export function ChatInput({ className }: { className?: string }) {
         threadsActions,
         userActions,
       });
-    } catch {
+    } catch (err) {
+      actions.composerRestored(draft);
+      const msg = axios.isAxiosError(err)
+        ? err.response?.data?.error?.message
+        : undefined;
       conversationActions.streamFailed(
-        "Could not start the chat. Please check your session and try again.",
+        msg ||
+          "Could not start the chat. Please check your session and try again.",
+        activeChatId,
       );
     }
   };
@@ -399,10 +340,7 @@ export function ChatInput({ className }: { className?: string }) {
               </span>
             )}
             <Textarea
-              ref={(node) => {
-                textareaRef.current = node;
-                attachTextScroll(node);
-              }}
+              ref={attachTextarea}
               rows={1}
               value={text}
               onChange={(event) => actions.textChanged(event.target.value)}
@@ -497,6 +435,11 @@ export function ChatInput({ className }: { className?: string }) {
               )}
             </Button>
           </div>
+          {uploadError && (
+            <p className="mt-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
+              {uploadError}
+            </p>
+          )}
         </div>
       </div>
     </SkillsMenuIdContext>

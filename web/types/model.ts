@@ -1,4 +1,7 @@
 export type ProviderId =
+  | "nvidia"
+  | "openrouter"
+  | "liquid"
   | "openai"
   | "anthropic"
   | "gemini"
@@ -12,7 +15,7 @@ export type Provider = {
   id: ProviderId;
   name: string;
 };
-// Its a placeholder capabilites will be shared by open router.
+
 export type Capability = "images" | "reasoning" | "web";
 
 export type Model = {
@@ -28,4 +31,4 @@ export type Model = {
   locked?: boolean;
 };
 
-export type PickerFilter = "favourites" | ProviderId;
+export type PickerFilter = "favourites" | "all" | ProviderId;

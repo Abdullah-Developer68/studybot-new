@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import axios from "axios";
 import { Loader2Icon, SparklesIcon } from "lucide-react";
 import { StudyBotMark } from "@/components/global/brand";
 import { Button } from "@/components/ui/button";
@@ -11,10 +12,16 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 
+function getSafeNextUrl(raw: string | null) {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/chat";
+  return raw;
+}
+
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/chat";
+  const nextUrl = getSafeNextUrl(searchParams.get("next"));
+  const expired = searchParams.get("expired") === "1";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,8 +58,11 @@ function SignInForm() {
       await api.post("/auth/demo");
       router.push(nextUrl);
       router.refresh();
-    } catch {
-      setError("Demo sign-in failed. Please try signing up directly.");
+    } catch (err) {
+      const msg = axios.isAxiosError(err)
+        ? err.response?.data?.error?.message
+        : undefined;
+      setError(msg || "Demo sign-in failed. Please try signing up directly.");
     } finally {
       setDemoLoading(false);
     }
@@ -98,6 +108,11 @@ function SignInForm() {
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+          {expired && !error && (
+            <p className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
+              Your session expired. Please sign in again.
+            </p>
+          )}
           {error && (
             <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {error}

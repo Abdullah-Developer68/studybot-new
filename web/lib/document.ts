@@ -40,8 +40,8 @@ export function countDocWords(doc: AssignmentDoc | null | undefined): number {
 }
 
 export function docToPlainText(doc: AssignmentDoc): string {
-  return doc.blocks
-    .filter((b) => b.text.trim().length > 0)
+  return (doc?.blocks ?? [])
+    .filter((b) => typeof b.text === "string" && b.text.trim().length > 0)
     .map((b) => b.text.trim())
     .join("\n\n");
 }
@@ -141,7 +141,9 @@ export async function exportAssignmentToDocx(
     );
   }
 
-  for (const block of doc.blocks) {
+  let numberedIdx = 0;
+  for (const block of doc?.blocks ?? []) {
+    if (block.type !== "numbered") numberedIdx = 0;
     if (block.type === "page_break") {
       children.push(new Paragraph({ children: [new PageBreak()] }));
       continue;
@@ -184,6 +186,25 @@ export async function exportAssignmentToDocx(
           children: [new TextRun({ text: block.text, size: 22 })],
         }),
       );
+    } else if (block.type === "numbered") {
+      numberedIdx += 1;
+      children.push(
+        new Paragraph({
+          spacing: { after: 100 },
+          children: [
+            new TextRun({ text: `${numberedIdx}. ${block.text}`, size: 22 }),
+          ],
+        }),
+      );
+    } else if (block.type === "table" && Array.isArray(block.rows)) {
+      for (const row of block.rows) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 80 },
+            children: [new TextRun({ text: row.join(" | "), size: 20 })],
+          }),
+        );
+      }
     } else {
       children.push(
         new Paragraph({
@@ -279,7 +300,9 @@ export async function exportAssignmentToPdf(
     );
   }
 
-  doc.blocks.forEach((block, index) => {
+  let pdfNumberedIdx = 0;
+  (doc?.blocks ?? []).forEach((block, index) => {
+    if (block.type !== "numbered") pdfNumberedIdx = 0;
     if (block.type === "title") {
       elements.push(
         React.createElement(
@@ -304,6 +327,28 @@ export async function exportAssignmentToPdf(
           `• ${block.text}`,
         ),
       );
+    } else if (block.type === "numbered") {
+      pdfNumberedIdx += 1;
+      elements.push(
+        React.createElement(
+          PdfText,
+          { key: block.id || index, style: pdfStyles.bullet },
+          `${pdfNumberedIdx}. ${block.text}`,
+        ),
+      );
+    } else if (block.type === "table" && Array.isArray(block.rows)) {
+      block.rows.forEach((row, rIdx) => {
+        elements.push(
+          React.createElement(
+            PdfText,
+            {
+              key: `${block.id || index}-r${rIdx}`,
+              style: pdfStyles.paragraph,
+            },
+            row.join(" | "),
+          ),
+        );
+      });
     } else if (block.type !== "page_break") {
       elements.push(
         React.createElement(

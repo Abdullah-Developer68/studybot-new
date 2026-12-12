@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/drizzle";
 import { chats, messages } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { isValidUuid } from "@/lib/utils";
 
 type RouteCtx = { params: Promise<{ messageId: string }> };
 
@@ -12,6 +13,12 @@ const feedbackSchema = z.object({
 
 export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
   const { messageId } = await ctx.params;
+  if (!isValidUuid(messageId)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Message not found" } },
+      { status: 404 },
+    );
+  }
   const body = await req.json().catch(() => ({}));
   const parsed = feedbackSchema.safeParse(body);
   if (!parsed.success) {

@@ -29,6 +29,12 @@ type ComposerStore = {
     skillSaved: () => void;
     webSearchToggled: () => void;
     composerCleared: () => void;
+    composerRestored: (draft: {
+      text: string;
+      pickedSkillId: string | null;
+      pickedTemplateId: string | null;
+      pendingAttachments: Attachment[];
+    }) => void;
   };
 };
 
@@ -89,6 +95,13 @@ const useComposerStore = create<ComposerStore>()((set) => ({
         pickedTemplateId: null,
         pendingAttachments: [],
       }),
+    composerRestored: (draft) =>
+      set({
+        text: draft.text,
+        pickedSkillId: draft.pickedSkillId,
+        pickedTemplateId: draft.pickedTemplateId,
+        pendingAttachments: draft.pendingAttachments,
+      }),
   },
 }));
 
@@ -116,8 +129,22 @@ export const useIsSkillsMenuOpen = () =>
       !s.isCreateSkillOpen,
   );
 
-export function useHighlightedOptionId() {
+export function useFilteredSkills() {
   const skills = useSkills();
+  const text = useComposerText();
+  if (!isSlashCommand(text)) return skills;
+  const query = text.slice(1).trim().toLowerCase();
+  if (!query) return skills;
+  return skills.filter(
+    (s) =>
+      s.command.toLowerCase().includes(query) ||
+      s.name.toLowerCase().includes(query) ||
+      s.description.toLowerCase().includes(query),
+  );
+}
+
+export function useHighlightedOptionId() {
+  const skills = useFilteredSkills();
   const chosen = useComposerStore((s) => s.highlightedOptionId);
   if (chosen === CREATE_SKILL_OPTION || skills.some((s) => s.id === chosen)) {
     return chosen as string;

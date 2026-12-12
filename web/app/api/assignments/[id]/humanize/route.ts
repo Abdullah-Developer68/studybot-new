@@ -6,6 +6,7 @@ import { assignments, creditLedger, humanizeRuns } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { humanizeWithSapling } from "@/lib/sapling";
 import { applyRewrittenBlocksToTiptap } from "@/lib/tiptap-doc";
+import { isValidUuid } from "@/lib/utils";
 import type { AssignmentDoc } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -33,6 +34,12 @@ const READABILITY_MAP: Record<
 // Rewrites selected flagged paragraphs via Sapling Humanizer REST API (with safe fallback)
 export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Assignment not found" } },
+      { status: 404 },
+    );
+  }
   const userId = session.user.id;
 
   const body = await req.json().catch(() => ({}));
@@ -71,31 +78,46 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   let lastEngine = "sapling-humanize";
   let paraIdx = 0;
 
-  for (const block of currentDoc.blocks) {
-    const isPara = block.type === "paragraph";
-    const syntheticId = isPara ? `p-${paraIdx}` : block.id;
-    if (isPara) paraIdx += 1;
+  try {
+    for (const block of currentDoc.blocks ?? []) {
+      const isPara = block.type === "paragraph";
+      const syntheticId = isPara ? `p-${paraIdx}` : block.id;
+      if (isPara) paraIdx += 1;
 
-    if (
-      (targetSet.has(block.id) || targetSet.has(syntheticId)) &&
-      block.text.trim().length > 0
-    ) {
-      const result = await humanizeWithSapling(block.text, {
-        tone: parsed.data.tone,
-        strength: parsed.data.strength,
-        keepCitations: parsed.data.keepCitations,
-      });
-      lastEngine = result.engine;
-      passages.push({
-        blockId: syntheticId,
-        original: block.text,
-        rewritten: result.rewritten,
-        engine: result.engine,
-      });
-      updatedBlocks.push({ ...block, id: syntheticId, text: result.rewritten });
-    } else {
-      updatedBlocks.push(isPara ? { ...block, id: syntheticId } : block);
+      if (
+        (targetSet.has(block.id) || targetSet.has(syntheticId)) &&
+        block.text.trim().length > 0
+      ) {
+        const result = await humanizeWithSapling(block.text, {
+          tone: parsed.data.tone,
+          strength: parsed.data.strength,
+          keepCitations: parsed.data.keepCitations,
+        });
+        lastEngine = result.engine;
+        passages.push({
+          blockId: syntheticId,
+          original: block.text,
+          rewritten: result.rewritten,
+          engine: result.engine,
+        });
+        updatedBlocks.push({
+          ...block,
+          id: syntheticId,
+          text: result.rewritten,
+        });
+      } else {
+        updatedBlocks.push(isPara ? { ...block, id: syntheticId } : block);
+      }
     }
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Humanization failed. Please try again.";
+    return Response.json(
+      { error: { code: "HUMANIZE_FAILED", message } },
+      { status: 502 },
+    );
   }
 
   const rewrittenMap = new Map(passages.map((p) => [p.blockId, p.rewritten]));

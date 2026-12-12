@@ -1,8 +1,15 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle";
-import { quizAttempts, quizQuestions } from "@/drizzle/schema";
+import {
+  chats,
+  messages,
+  quizAttempts,
+  quizQuestions,
+  quizzes,
+} from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { isValidUuid } from "@/lib/utils";
 
 type RouteCtx = { params: Promise<{ quizId: string }> };
 
@@ -18,12 +25,35 @@ const attemptSchema = z.object({
 
 export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   const { quizId } = await ctx.params;
+  if (!isValidUuid(quizId)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Quiz not found" } },
+      { status: 404 },
+    );
+  }
+
   const body = await req.json().catch(() => ({}));
   const parsed = attemptSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json(
       { error: { code: "BAD_REQUEST", message: "Invalid quiz attempt" } },
       { status: 400 },
+    );
+  }
+
+  // Verify the quiz exists and belongs to a chat owned by the signed-in user
+  const [quizOwner] = await db
+    .select({ id: quizzes.id })
+    .from(quizzes)
+    .innerJoin(messages, eq(quizzes.messageId, messages.id))
+    .innerJoin(chats, eq(messages.chatId, chats.id))
+    .where(and(eq(quizzes.id, quizId), eq(chats.userId, session.user.id)))
+    .limit(1);
+
+  if (!quizOwner) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Quiz not found" } },
+      { status: 404 },
     );
   }
 

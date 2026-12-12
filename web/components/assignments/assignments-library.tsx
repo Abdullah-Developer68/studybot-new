@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import axios from "axios";
 import {
   ChevronDownIcon,
   EllipsisVerticalIcon,
@@ -12,6 +13,7 @@ import {
   PlusIcon,
   ShareIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/global/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useMounted } from "@/hooks/use-media-query";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { AssignmentStatus, AssignmentSummary } from "@/types/assignment";
@@ -70,23 +73,39 @@ function statusBadge(status: AssignmentStatus) {
   );
 }
 
-function formatDate(iso: string) {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.max(1, Math.floor(diffMs / 60000));
-  if (mins < 60) return `${mins} min ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days === 1) return "Yesterday";
-  return new Date(iso).toLocaleDateString("en-GB", {
+function formatDate(iso: string, mounted: boolean) {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return "—";
+  if (mounted) {
+    const diffMs = Date.now() - ts;
+    if (diffMs >= 0) {
+      const mins = Math.max(1, Math.floor(diffMs / 60000));
+      if (mins < 60) return `${mins} min ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h ago`;
+      const days = Math.floor(hrs / 24);
+      if (days === 1) return "Yesterday";
+    }
+  }
+  return new Date(ts).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
+    timeZone: "UTC",
   });
+}
+
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
 }
 
 // Assignments library table matching Figcraft 07 Assignments
 export function AssignmentsLibrary() {
   const router = useRouter();
+  const mounted = useMounted();
   const items = useAssignments();
   const query = useAssignmentSearchQuery().trim().toLowerCase();
   const statusFilter = useAssignmentStatusFilter();
@@ -96,6 +115,8 @@ export function AssignmentsLibrary() {
   const { sheetOpened, shareDialogOpened } = useUIActions();
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const courses = Array.from(
     new Set(items.map((i) => i.course).filter(Boolean) as string[]),
@@ -136,6 +157,7 @@ export function AssignmentsLibrary() {
 
   const handleNew = async () => {
     if (creating) return;
+    setError(null);
     setCreating(true);
     try {
       const { data } = await api.post<{ assignment: AssignmentSummary }>(
@@ -144,21 +166,37 @@ export function AssignmentsLibrary() {
       );
       actions.assignmentAdded(data.assignment);
       router.push(`/assignments/${data.assignment.id}`);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not create a new assignment."));
     } finally {
       setCreating(false);
     }
   };
 
   const handleShare = async (item: AssignmentSummary) => {
-    const { data } = await api.post<{ url: string }>("/share", {
-      assignmentId: item.id,
-    });
-    shareDialogOpened(data.url, item.title);
+    setError(null);
+    try {
+      const { data } = await api.post<{ url: string }>("/share", {
+        assignmentId: item.id,
+      });
+      shareDialogOpened(data.url, item.title);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not create a share link."));
+    }
   };
 
   const handleDelete = async (id: string) => {
-    await api.delete(`/assignments/${id}`);
-    actions.assignmentRemoved(id);
+    if (deletingId === id) return;
+    setError(null);
+    setDeletingId(id);
+    try {
+      await api.delete(`/assignments/${id}`);
+      actions.assignmentRemoved(id);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not delete assignment."));
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -197,13 +235,28 @@ export function AssignmentsLibrary() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => actions.sortByChanged("updated")}>
+            <DropdownMenuItem
+              onClick={() => {
+                actions.sortByChanged("updated");
+                setPage(1);
+              }}
+            >
               Last edited
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => actions.sortByChanged("title")}>
+            <DropdownMenuItem
+              onClick={() => {
+                actions.sortByChanged("title");
+                setPage(1);
+              }}
+            >
               Name
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => actions.sortByChanged("ai_score")}>
+            <DropdownMenuItem
+              onClick={() => {
+                actions.sortByChanged("ai_score");
+                setPage(1);
+              }}
+            >
               AI score
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -221,6 +274,20 @@ export function AssignmentsLibrary() {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
+          {error && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Dismiss error"
+                className="shrink-0 rounded p-0.5 hover:bg-destructive/15"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5">
               {STATUS_TABS.map((tab) => {
@@ -278,14 +345,20 @@ export function AssignmentsLibrary() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onClick={() => actions.courseFilterChanged("all")}
+                    onClick={() => {
+                      actions.courseFilterChanged("all");
+                      setPage(1);
+                    }}
                   >
                     All courses
                   </DropdownMenuItem>
                   {courses.map((c) => (
                     <DropdownMenuItem
                       key={c}
-                      onClick={() => actions.courseFilterChanged(c)}
+                      onClick={() => {
+                        actions.courseFilterChanged(c);
+                        setPage(1);
+                      }}
                     >
                       {c}
                     </DropdownMenuItem>
@@ -360,7 +433,14 @@ export function AssignmentsLibrary() {
                             <span className="inline-flex items-center gap-2 font-mono text-xs font-medium">
                               <AiScoreRing
                                 aiPct={item.aiScore}
-                                mixedPct={item.aiScore > 20 ? 10 : 5}
+                                mixedPct={
+                                  item.aiScore === 0
+                                    ? 0
+                                    : Math.min(
+                                        100 - item.aiScore,
+                                        item.aiScore > 20 ? 10 : 5,
+                                      )
+                                }
                                 size={22}
                                 strokeWidth={3}
                               />
@@ -379,7 +459,7 @@ export function AssignmentsLibrary() {
                           {statusBadge(item.status)}
                         </td>
                         <td className="px-3 py-3 text-xs text-muted-foreground">
-                          {formatDate(item.updatedAt)}
+                          {formatDate(item.updatedAt, mounted)}
                         </td>
                         <td className="pr-3 pl-1 text-right">
                           <DropdownMenu>
@@ -411,10 +491,13 @@ export function AssignmentsLibrary() {
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 variant="destructive"
+                                disabled={deletingId === item.id}
                                 onClick={() => handleDelete(item.id)}
                               >
                                 <Trash2Icon className="size-4" />
-                                Delete
+                                {deletingId === item.id
+                                  ? "Deleting…"
+                                  : "Delete"}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>

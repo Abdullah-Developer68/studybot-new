@@ -3,6 +3,7 @@ import { db } from "@/drizzle";
 import { aiScans, assignments, creditLedger } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { detectAiWithSapling } from "@/lib/sapling";
+import { isValidUuid } from "@/lib/utils";
 import type { AssignmentDoc } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -10,6 +11,12 @@ type RouteCtx = { params: Promise<{ id: string }> };
 // Runs live Sapling AI Detector REST API against the assignment document
 export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   const { id } = await ctx.params;
+  if (!isValidUuid(id)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Assignment not found" } },
+      { status: 404 },
+    );
+  }
   const userId = session.user.id;
 
   const [assignment] = await db

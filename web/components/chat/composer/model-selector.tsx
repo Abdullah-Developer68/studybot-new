@@ -7,6 +7,7 @@ import {
   EyeIcon,
   GlobeIcon,
   InfoIcon,
+  LayoutGridIcon,
   LightbulbIcon,
   ListFilterIcon,
   LockIcon,
@@ -38,7 +39,9 @@ import {
   useIsPickerFilterActive,
   useIsPickerOpen,
   useModel,
+  useModels,
   useModelsActions,
+  usePickerFilter,
   usePickerFilterLabel,
   usePickerHeading,
   usePickerQuery,
@@ -112,13 +115,17 @@ export function ModelSelector() {
 function ModelPicker() {
   const isMobile = useIsMobile();
   const query = usePickerQuery();
+  const filter = usePickerFilter();
   const heading = usePickerHeading();
+  const allModels = useModels();
   const list = useVisibleModels();
   const providers = useProviders();
   const user = useUser();
-  const { pickerSearched, pickerClosed } = useModelsActions();
+  const { pickerSearched, pickerFilterChosen, pickerClosed } =
+    useModelsActions();
   const [attachRailScroll, railScrollbar] = useScrollbar<HTMLElement>();
   const [attachListScroll, listScrollbar] = useScrollbar<HTMLDivElement>();
+  const hasLockedModels = allModels.some((m) => m.locked);
 
   return (
     <div
@@ -127,7 +134,7 @@ function ModelPicker() {
         isMobile ? "max-h-[calc(85vh-24px)]" : "max-h-[min(640px,70vh)]",
       )}
     >
-      {user.planTier !== "max" && (
+      {user.planTier !== "max" && hasLockedModels && (
         <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3.5">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <SparklesIcon className="size-4" strokeWidth={1.75} />
@@ -158,8 +165,17 @@ function ModelPicker() {
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground"
-          aria-label="Filter models"
+          onClick={() =>
+            pickerFilterChosen(filter === "all" ? "favourites" : "all")
+          }
+          className={cn(
+            "text-muted-foreground",
+            filter === "all" && "bg-muted text-foreground",
+          )}
+          aria-label={
+            filter === "all" ? "Show favourite models" : "Show all models"
+          }
+          title={filter === "all" ? "Show favourites" : "Show all models"}
         >
           <ListFilterIcon strokeWidth={1.75} />
         </Button>
@@ -174,12 +190,15 @@ function ModelPicker() {
           <RailItem filter="favourites">
             <StarIcon className="size-[18px] fill-current" strokeWidth={1.75} />
           </RailItem>
+          <RailItem filter="all">
+            <LayoutGridIcon className="size-[18px]" strokeWidth={1.75} />
+          </RailItem>
           <span className="my-1 h-px w-6 bg-border" />
           {providers.map((p) => (
             <RailItem key={p.id} filter={p.id}>
               <ProviderLogo
                 provider={p.id}
-                className="size-[18px] opacity-60"
+                className="size-[18px] opacity-75"
               />
             </RailItem>
           ))}
@@ -260,10 +279,12 @@ function ModelRow({ id }: { id: string }) {
     e.stopPropagation();
     const next = !model.favourite;
     modelFavouriteToggled(id, next);
-    await api.post(`/models/${id}/favourite`).catch(() => {
+    await api.post(`/models/${encodeURIComponent(id)}/favourite`).catch(() => {
       modelFavouriteToggled(id, !next);
     });
   };
+
+  const clampedCost = Math.max(1, Math.min(3, model.cost));
 
   return (
     <div
@@ -293,11 +314,11 @@ function ModelRow({ id }: { id: string }) {
         <span className="flex items-center gap-2 text-sm font-medium">
           <span className="truncate">{model.name}</span>
           <span
-            aria-label={`Cost ${model.cost} of 3`}
+            aria-label={`Cost ${clampedCost} of 3`}
             className="font-mono text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground"
           >
-            {"£".repeat(model.cost)}
-            <span className="text-input">{"£".repeat(3 - model.cost)}</span>
+            {"£".repeat(clampedCost)}
+            <span className="text-input">{"£".repeat(3 - clampedCost)}</span>
           </span>
           <button
             type="button"

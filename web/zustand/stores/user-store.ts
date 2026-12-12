@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { DEFAULT_FREE_MODEL_ID } from "@/components/chat/data";
 import type {
   BillingInterval,
   PlanTier,
@@ -24,7 +25,7 @@ const fallbackUser: User = {
 const fallbackSettings: UserSettingsData = {
   theme: "system",
   compactSidebar: false,
-  defaultModelId: "gpt-6-luna",
+  defaultModelId: DEFAULT_FREE_MODEL_ID,
   defaultTemplateId: null,
   humanizerDefaults: {
     tone: "university",
@@ -104,6 +105,7 @@ const useUserStore = create<UserStore>()((set) => ({
           billingInterval,
           plan: PLAN_LABELS[planTier],
           creditsLimit,
+          creditsBalance: s.user.creditsBalance + creditsLimit,
         },
       })),
     creditsSpent: (amount) =>

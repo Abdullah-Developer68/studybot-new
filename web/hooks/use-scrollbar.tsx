@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // Thin custom scrollbar for any scrollable element.
 // Browsers draw native scrollbars their own way (overlay bars widen and show
@@ -62,14 +62,30 @@ function measure(el: HTMLElement): Metrics {
   return { vertical, horizontal };
 }
 
+const EMPTY_METRICS: Metrics = { vertical: null, horizontal: null };
+
+function sameThumb(a: Thumb | null, b: Thumb | null) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.top === b.top &&
+    a.left === b.left &&
+    a.width === b.width &&
+    a.height === b.height
+  );
+}
+
+function sameMetrics(a: Metrics, b: Metrics) {
+  return (
+    sameThumb(a.vertical, b.vertical) && sameThumb(a.horizontal, b.horizontal)
+  );
+}
+
 export function useScrollbar<T extends HTMLElement>() {
   const [el, setEl] = useState<T | null>(null);
   // Same element; handlers scroll it through the ref
   const elementRef = useRef<T | null>(null);
-  const [metrics, setMetrics] = useState<Metrics>({
-    vertical: null,
-    horizontal: null,
-  });
+  const [metrics, setMetrics] = useState<Metrics>(EMPTY_METRICS);
   const drag = useRef<{
     axis: "x" | "y";
     start: number;
@@ -78,10 +94,21 @@ export function useScrollbar<T extends HTMLElement>() {
 
   useEffect(() => {
     if (!el) return;
-    const update = () => setMetrics(measure(el));
+    let rafId: number | null = null;
+
+    // Defer to rAF so native input listeners never trigger a sync React re-render
+    // before React's delegated onChange updates controlled input state
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const next = measure(el);
+        setMetrics((prev) => (sameMetrics(prev, next) ? prev : next));
+      });
+    };
 
     // Size changes of the element or its content (fires once on start too)
-    const resize = new ResizeObserver(update);
+    const resize = new ResizeObserver(scheduleUpdate);
     const observeChildren = () => {
       resize.disconnect();
       resize.observe(el);
@@ -92,7 +119,7 @@ export function useScrollbar<T extends HTMLElement>() {
     // Content added or removed
     const mutation = new MutationObserver(() => {
       observeChildren();
-      update();
+      scheduleUpdate();
     });
     mutation.observe(el, {
       childList: true,
@@ -100,15 +127,16 @@ export function useScrollbar<T extends HTMLElement>() {
       characterData: true,
     });
 
-    el.addEventListener("scroll", update, { passive: true });
-    el.addEventListener("input", update);
-    window.addEventListener("resize", update);
+    el.addEventListener("scroll", scheduleUpdate, { passive: true });
+    el.addEventListener("input", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       resize.disconnect();
       mutation.disconnect();
-      el.removeEventListener("scroll", update);
-      el.removeEventListener("input", update);
-      window.removeEventListener("resize", update);
+      el.removeEventListener("scroll", scheduleUpdate);
+      el.removeEventListener("input", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
     };
   }, [el]);
 
@@ -166,10 +194,11 @@ export function useScrollbar<T extends HTMLElement>() {
     </>
   );
 
-  const attach = (node: T | null) => {
+  const attach = useCallback((node: T | null) => {
     elementRef.current = node;
     setEl(node);
-  };
+    if (!node) setMetrics(EMPTY_METRICS);
+  }, []);
 
   return [attach, scrollbar] as const;
 }

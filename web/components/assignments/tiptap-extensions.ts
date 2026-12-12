@@ -85,22 +85,28 @@ function buildDecorations(
     };
 
     for (const item of flagged) {
+      if (typeof item?.sentence !== "string") continue;
       const snippet = item.sentence.trim();
       if (snippet.length < 4) continue;
-      const idx = blockText.indexOf(snippet);
-      if (idx < 0) continue;
 
-      const from = toPmPos(idx);
-      const to = toPmPos(idx + snippet.length);
-      if (from !== null && to !== null && to > from) {
-        const cls =
-          item.score >= 70 ? "ai-highlight-high" : "ai-highlight-mixed";
-        decorations.push(
-          Decoration.inline(from, to, {
-            class: cls,
-            title: `${item.score}% AI (Sapling)`,
-          }),
-        );
+      let searchFrom = 0;
+      while (searchFrom < blockText.length) {
+        const idx = blockText.indexOf(snippet, searchFrom);
+        if (idx < 0) break;
+
+        const from = toPmPos(idx);
+        const to = toPmPos(idx + snippet.length);
+        if (from !== null && to !== null && to > from) {
+          const cls =
+            item.score >= 70 ? "ai-highlight-high" : "ai-highlight-mixed";
+          decorations.push(
+            Decoration.inline(from, to, {
+              class: cls,
+              title: `${Math.round(item.score)}% AI (Sapling)`,
+            }),
+          );
+        }
+        searchFrom = idx + snippet.length;
       }
     }
   });

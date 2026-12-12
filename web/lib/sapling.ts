@@ -1,5 +1,8 @@
 import "server-only";
-import { generateTextWithFallback } from "@/lib/openrouter";
+import {
+  DEFAULT_FREE_MODEL_ID,
+  generateTextWithFallback,
+} from "@/lib/openrouter";
 import type {
   DocBlock,
   ParagraphScanResult,
@@ -227,94 +230,96 @@ export type HumanizeResult = {
   engine: "sapling-humanize" | "sapling-rephrase" | "openrouter-fallback";
 };
 
-// Calls Sapling Humanizer REST API with graceful fallback if endpoint requires approval
+// Calls Sapling Humanizer REST API with graceful fallback to verified free OpenRouter models
 export async function humanizeWithSapling(
   text: string,
   options: HumanizeOptions,
 ): Promise<HumanizeResult> {
-  const key = getSaplingPrivateKey();
+  const key = process.env.SAPLING_API_KEY;
   const guard = options.keepCitations
     ? protectCitationsAndQuotes(text)
     : { masked: text, restore: (s: string) => s };
 
-  // 1. Try Sapling's dedicated /api/v1/humanize endpoint first
-  try {
-    const res = await fetch(`${SAPLING_BASE}/humanize`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
+  if (key) {
+    // 1. Try Sapling's dedicated /api/v1/humanize endpoint first
+    try {
+      const res = await fetch(`${SAPLING_BASE}/humanize`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          key,
+          text: guard.masked,
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          result?: string;
+          text?: string;
+          output?: string;
+        };
+        const out = data.result ?? data.text ?? data.output;
+        if (typeof out === "string" && out.trim().length > 0) {
+          return {
+            rewritten: guard.restore(out.trim()),
+            engine: "sapling-humanize",
+          };
+        }
+      }
+    } catch {
+      // Fall through to Sapling rephrase
+    }
+
+    // 2. Try Sapling's /api/v1/rephrase endpoint (available on all standard API keys)
+    try {
+      const mapping =
+        options.tone === "academic" ||
+        options.tone === "university" ||
+        options.tone === "doctorate"
+          ? "informal_to_formal"
+          : options.strength === "more_human"
+            ? "passive_to_active"
+            : undefined;
+
+      const payload: Record<string, string> = {
         key,
         text: guard.masked,
-      }),
-    });
-
-    if (res.ok) {
-      const data = (await res.json()) as {
-        result?: string;
-        text?: string;
-        output?: string;
       };
-      const out = data.result ?? data.text ?? data.output;
-      if (typeof out === "string" && out.trim().length > 0) {
-        return {
-          rewritten: guard.restore(out.trim()),
-          engine: "sapling-humanize",
+      if (mapping) payload.mapping = mapping;
+
+      const res = await fetch(`${SAPLING_BASE}/rephrase`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          results?: Array<{ replacement?: string }>;
+          candidates?: Array<{ text?: string }>;
         };
+        const candidate =
+          data.results?.[0]?.replacement ?? data.candidates?.[0]?.text;
+        if (
+          typeof candidate === "string" &&
+          candidate.trim().length > 0 &&
+          candidate.trim() !== guard.masked.trim()
+        ) {
+          return {
+            rewritten: guard.restore(candidate.trim()),
+            engine: "sapling-rephrase",
+          };
+        }
       }
+    } catch {
+      // Fall through to OpenRouter rewrite
     }
-  } catch {
-    // Fall through to Sapling rephrase
-  }
-
-  // 2. Try Sapling's /api/v1/rephrase endpoint (available on all standard API keys)
-  try {
-    const mapping =
-      options.tone === "academic" ||
-      options.tone === "university" ||
-      options.tone === "doctorate"
-        ? "informal_to_formal"
-        : options.strength === "more_human"
-          ? "passive_to_active"
-          : undefined;
-
-    const payload: Record<string, string> = {
-      key,
-      text: guard.masked,
-    };
-    if (mapping) payload.mapping = mapping;
-
-    const res = await fetch(`${SAPLING_BASE}/rephrase`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (res.ok) {
-      const data = (await res.json()) as {
-        results?: Array<{ replacement?: string }>;
-        candidates?: Array<{ text?: string }>;
-      };
-      const candidate =
-        data.results?.[0]?.replacement ?? data.candidates?.[0]?.text;
-      if (
-        typeof candidate === "string" &&
-        candidate.trim().length > 0 &&
-        candidate.trim() !== guard.masked.trim()
-      ) {
-        return {
-          rewritten: guard.restore(candidate.trim()),
-          engine: "sapling-rephrase",
-        };
-      }
-    }
-  } catch {
-    // Fall through to OpenRouter rewrite
   }
 
   // 3. Fallback to OpenRouter free-tier rewrite so the feature always succeeds
@@ -326,14 +331,14 @@ export async function humanizeWithSapling(
         : "Rewrite smoothly for natural human flow and varied rhythm without losing meaning.";
 
   const rewritten = await generateTextWithFallback({
-    modelId: "openrouter/free",
+    modelId: DEFAULT_FREE_MODEL_ID,
     system: `You are an academic editor rewriting passages to sound naturally written by a human student.
 Tone: ${options.tone}.
 Style rule: ${strengthPrompt}
 Preserve every factual claim and keep any [[KEEP_N]] placeholder tokens verbatim in their logical place.
 Return ONLY the rewritten passage with no preamble or quotes.`,
     prompt: guard.masked,
-    maxOutputTokens: 700,
+    maxOutputTokens: 1200,
   });
 
   return {

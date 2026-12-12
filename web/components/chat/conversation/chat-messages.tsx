@@ -127,17 +127,23 @@ export function AssistantMessage({
   if (message?.role !== "assistant") return null;
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(message.text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard API may be blocked in restricted contexts
+    }
   };
 
   const handleFeedback = async () => {
     const next = message.feedback === 1 ? null : 1;
     messageFeedbackUpdated(message.id, next);
-    await api.patch(`/messages/${message.id}`, { feedback: next }).catch(() => {
-      messageFeedbackUpdated(message.id, message.feedback ?? null);
-    });
+    await api
+      .patch(`/messages/${encodeURIComponent(message.id)}`, { feedback: next })
+      .catch(() => {
+        messageFeedbackUpdated(message.id, message.feedback ?? null);
+      });
   };
 
   const handleOpenInWrite = async () => {
@@ -155,6 +161,8 @@ export function AssistantMessage({
       );
       assignmentAdded(data.assignment);
       router.push(`/assignments/${data.assignment.id}`);
+    } catch {
+      // Keep chat intact if creating assignment fails
     } finally {
       setExporting(false);
     }

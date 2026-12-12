@@ -1,5 +1,5 @@
 import "server-only";
-import { count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { db } from "@/drizzle";
 import {
   aiScans,
@@ -17,88 +17,16 @@ import {
   userSettings,
   users,
 } from "@/drizzle/schema";
+import { DEFAULT_FREE_MODEL_ID, FREE_LLM_MODELS } from "@/lib/openrouter";
 import type { AssignmentDoc } from "@/types/assignment";
 import type { TemplateCategory, TemplateFieldSource } from "@/types/template";
 
-const SEED_MODELS = [
-  {
-    id: "gpt-6-luna",
-    provider: "openai",
-    name: "GPT-6 Luna",
-    description: "Balanced default for study help and essays",
-    openrouterId: "openrouter/free",
-    costTier: 2,
-    minPlan: "free" as const,
-    capabilities: ["images", "reasoning", "web"],
-    defaultFav: true,
-  },
-  {
-    id: "claude-sonnet-5-5",
-    provider: "anthropic",
-    name: "Claude Sonnet 5.5",
-    description: "Careful writing, coding and long feedback",
-    openrouterId: "nvidia/nemotron-3.5-super-vl:free",
-    costTier: 2,
-    minPlan: "free" as const,
-    capabilities: ["images", "reasoning"],
-    defaultFav: true,
-  },
-  {
-    id: "claude-opus-5-5",
-    provider: "anthropic",
-    name: "Claude Opus 5.5",
-    description: "Deepest reasoning for dissertations and research",
-    openrouterId: "nvidia/nemotron-3-ultra-550b-a55b:free",
-    costTier: 3,
-    minPlan: "max" as const,
-    capabilities: ["images", "reasoning"],
-    defaultFav: true,
-  },
-  {
-    id: "gemini-3-8-flash",
-    provider: "gemini",
-    name: "Gemini 3.8 Flash",
-    description: "Reads long PDFs and full slide decks fast",
-    openrouterId: "nvidia/nemotron-3.5-lightning:free",
-    costTier: 1,
-    minPlan: "free" as const,
-    capabilities: ["images", "reasoning", "web"],
-    defaultFav: true,
-  },
-  {
-    id: "gemini-3-5-flash-lite",
-    provider: "gemini",
-    name: "Gemini 3.5 Flash-Lite",
-    description: "Quick answers at the lowest credit cost",
-    openrouterId: "nvidia/nemotron-3.5-lightning:free",
-    costTier: 1,
-    minPlan: "free" as const,
-    capabilities: ["images"],
-    defaultFav: false,
-  },
-  {
-    id: "deepseek-v4",
-    provider: "deepseek",
-    name: "DeepSeek V4",
-    description: "Strong at maths and step-by-step working",
-    openrouterId: "nvidia/nemotron-3.5-lightning:free",
-    costTier: 1,
-    minPlan: "free" as const,
-    capabilities: ["reasoning"],
-    defaultFav: true,
-  },
-  {
-    id: "grok-5",
-    provider: "grok",
-    name: "Grok 5",
-    description: "Live web knowledge for current-events essays",
-    openrouterId: "openrouter/free",
-    costTier: 3,
-    minPlan: "max" as const,
-    capabilities: ["web"],
-    defaultFav: true,
-  },
-];
+const SEED_MODELS = FREE_LLM_MODELS.map((m) => ({
+  ...m,
+  minPlan: "free" as const,
+}));
+
+const ENABLED_MODEL_IDS = SEED_MODELS.map((m) => m.id);
 
 type BuiltinTemplateSeed = {
   name: string;
@@ -536,20 +464,26 @@ const BUILTIN_TEMPLATES: BuiltinTemplateSeed[] = [
 
 let systemSeeded = false;
 
-// Ensures global models and built-in templates exist in Postgres
+// Ensures verified free OpenRouter models and built-in templates exist in Postgres
 export async function ensureSystemSeeded() {
   if (systemSeeded) return;
 
-  const [{ value: modelCount }] = await db
-    .select({ value: count() })
-    .from(models);
-
-  if (modelCount === 0) {
-    for (const m of SEED_MODELS) {
-      await db
-        .insert(models)
-        .values({
-          id: m.id,
+  for (const m of SEED_MODELS) {
+    await db
+      .insert(models)
+      .values({
+        id: m.id,
+        provider: m.provider,
+        name: m.name,
+        description: m.description,
+        openrouterId: m.openrouterId,
+        costTier: m.costTier,
+        minPlan: m.minPlan,
+        isEnabled: true,
+      })
+      .onConflictDoUpdate({
+        target: models.id,
+        set: {
           provider: m.provider,
           name: m.name,
           description: m.description,
@@ -557,17 +491,22 @@ export async function ensureSystemSeeded() {
           costTier: m.costTier,
           minPlan: m.minPlan,
           isEnabled: true,
-        })
-        .onConflictDoNothing();
+        },
+      });
 
-      for (const cap of m.capabilities) {
-        await db
-          .insert(modelCapabilities)
-          .values({ modelId: m.id, capability: cap })
-          .onConflictDoNothing();
-      }
+    for (const cap of m.capabilities) {
+      await db
+        .insert(modelCapabilities)
+        .values({ modelId: m.id, capability: cap })
+        .onConflictDoNothing();
     }
   }
+
+  // Disable legacy placeholder model rows without violating historical message FKs
+  await db
+    .update(models)
+    .set({ isEnabled: false })
+    .where(notInArray(models.id, ENABLED_MODEL_IDS));
 
   const [{ value: tplCount }] = await db
     .select({ value: count() })
@@ -641,11 +580,16 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
     .where(eq(assignments.userId, userId))
     .limit(1);
 
-  // Ensure favourite models exist
+  // Ensure favourite models exist among currently enabled free models
   const existingFavs = await db
     .select({ modelId: userFavouriteModels.modelId })
     .from(userFavouriteModels)
-    .where(eq(userFavouriteModels.userId, userId))
+    .where(
+      and(
+        eq(userFavouriteModels.userId, userId),
+        inArray(userFavouriteModels.modelId, ENABLED_MODEL_IDS),
+      ),
+    )
     .limit(1);
 
   if (existingFavs.length === 0) {
@@ -658,7 +602,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
       .onConflictDoNothing();
   }
 
-  // Ensure user_settings row exists with default APA template
+  // Ensure user_settings row exists with default APA template and an enabled free model
   const builtinTemplates = await db
     .select({ id: templates.id, name: templates.name })
     .from(templates)
@@ -676,10 +620,26 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
     .insert(userSettings)
     .values({
       userId,
-      defaultModelId: "gpt-6-luna",
+      defaultModelId: DEFAULT_FREE_MODEL_ID,
       defaultTemplateId: apaTemplate?.id ?? null,
     })
     .onConflictDoNothing();
+
+  const [currentSettings] = await db
+    .select({ defaultModelId: userSettings.defaultModelId })
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId))
+    .limit(1);
+
+  if (
+    !currentSettings?.defaultModelId ||
+    !ENABLED_MODEL_IDS.includes(currentSettings.defaultModelId)
+  ) {
+    await db
+      .update(userSettings)
+      .set({ defaultModelId: DEFAULT_FREE_MODEL_ID })
+      .where(eq(userSettings.userId, userId));
+  }
 
   if (existingChats.length === 0) {
     // 1. Mitosis vs meiosis chat
@@ -707,7 +667,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
         {
           chatId: chat1.id,
           role: "assistant",
-          modelId: "gpt-6-luna",
+          modelId: DEFAULT_FREE_MODEL_ID,
           humanized: true,
           parts: [
             {
@@ -744,7 +704,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
         {
           chatId: chat2.id,
           role: "assistant",
-          modelId: "claude-sonnet-5-5",
+          modelId: "nemotron-3-ultra",
           parts: [
             {
               type: "text",
@@ -782,7 +742,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
         .values({
           chatId: chat3.id,
           role: "assistant",
-          modelId: "claude-sonnet-5-5",
+          modelId: DEFAULT_FREE_MODEL_ID,
           parts: [
             {
               type: "text",

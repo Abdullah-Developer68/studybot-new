@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import axios from "axios";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -22,6 +23,14 @@ import {
 } from "@/zustand/stores/assignments-store";
 import { useTemplates } from "@/zustand/stores/templates-store";
 import { useUserActions, useUserSettings } from "@/zustand/stores/user-store";
+
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
+}
 
 // Slide-over Humanizer & Templates panel matching Figcraft 02e
 export function HumanizerPanel() {
@@ -46,6 +55,12 @@ export function HumanizerPanel() {
   );
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(
+    null,
+  );
+  const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(
+    null,
+  );
 
   const paragraphs = assignment?.latestScan?.paragraphs ?? [];
   const candidateParagraphs = paragraphs.filter(
@@ -101,23 +116,38 @@ export function HumanizerPanel() {
       setSuccessMsg(
         `Humanized ${selectedIds.length} ${selectedIds.length === 1 ? "passage" : "passages"}. Run Scan again to check the updated score.`,
       );
-    } catch {
+    } catch (err) {
       actions.humanizeFailed();
-      setError("Humanization failed. Please try again.");
+      setError(
+        getApiErrorMessage(err, "Humanization failed. Please try again."),
+      );
     }
   };
 
   const applyTemplate = async (templateId: string) => {
-    await api.patch(`/assignments/${assignment.id}`, { templateId });
-    const tpl = templates.find((t) => t.id === templateId);
-    if (tpl) {
-      actions.assignmentSummaryUpdated(assignment.id, {
-        templateId,
-        templateName: tpl.name,
-      });
-      setSuccessMsg(`Applied template "${tpl.name}".`);
+    if (applyingTemplateId) return;
+    setError(null);
+    setSuccessMsg(null);
+    setApplyingTemplateId(templateId);
+    try {
+      await api.patch(`/assignments/${assignment.id}`, { templateId });
+      setAppliedTemplateId(templateId);
+      const tpl = templates.find((t) => t.id === templateId);
+      if (tpl) {
+        actions.assignmentSummaryUpdated(assignment.id, {
+          templateId,
+          templateName: tpl.name,
+        });
+        setSuccessMsg(`Applied template "${tpl.name}".`);
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not apply template."));
+    } finally {
+      setApplyingTemplateId(null);
     }
   };
+
+  const activeTemplateId = appliedTemplateId ?? assignment.templateId;
 
   return (
     <aside className="flex h-full w-full shrink-0 flex-col border-l border-border bg-card sm:w-[370px]">
@@ -266,42 +296,49 @@ export function HumanizerPanel() {
                   Passages to rewrite
                 </p>
 
-                {fallbackParagraphs.map((p) => {
-                  const checked = selectedIds.includes(p.blockId);
-                  return (
-                    <button
-                      key={p.blockId}
-                      type="button"
-                      onClick={() => togglePassage(p.blockId)}
-                      className={cn(
-                        "flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-colors",
-                        checked
-                          ? "border-border bg-card"
-                          : "border-border/60 bg-background/40 opacity-60",
-                      )}
-                    >
-                      <span className="flex items-center gap-2 text-[13.5px] font-medium">
-                        <span
-                          className={cn(
-                            "size-2 rounded-full",
-                            p.level === "ai" ? "bg-red-600" : "bg-amber-500",
-                          )}
-                        />
-                        Paragraph {p.index}
-                      </span>
-                      <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-                        {p.aiPct > 0 ? `${p.aiPct}% AI` : "Selected"}
-                        <CheckIcon
-                          className={cn(
-                            "size-4",
-                            checked ? "text-foreground" : "opacity-20",
-                          )}
-                          strokeWidth={1.75}
-                        />
-                      </span>
-                    </button>
-                  );
-                })}
+                {fallbackParagraphs.length === 0 ? (
+                  <p className="rounded-xl border border-border bg-card p-3.5 text-xs text-muted-foreground">
+                    Write at least one paragraph in the editor before running
+                    the humanizer.
+                  </p>
+                ) : (
+                  fallbackParagraphs.map((p) => {
+                    const checked = selectedIds.includes(p.blockId);
+                    return (
+                      <button
+                        key={p.blockId}
+                        type="button"
+                        onClick={() => togglePassage(p.blockId)}
+                        className={cn(
+                          "flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-colors",
+                          checked
+                            ? "border-border bg-card"
+                            : "border-border/60 bg-background/40 opacity-60",
+                        )}
+                      >
+                        <span className="flex items-center gap-2 text-[13.5px] font-medium">
+                          <span
+                            className={cn(
+                              "size-2 rounded-full",
+                              p.level === "ai" ? "bg-red-600" : "bg-amber-500",
+                            )}
+                          />
+                          Paragraph {p.index}
+                        </span>
+                        <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                          {p.aiPct > 0 ? `${p.aiPct}% AI` : "Selected"}
+                          <CheckIcon
+                            className={cn(
+                              "size-4",
+                              checked ? "text-foreground" : "opacity-20",
+                            )}
+                            strokeWidth={1.75}
+                          />
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -330,33 +367,57 @@ export function HumanizerPanel() {
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <div className="flex flex-col gap-2">
-            {templates.map((tpl) => {
-              const current = assignment.templateId === tpl.id;
-              return (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => applyTemplate(tpl.id)}
-                  className={cn(
-                    "flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50",
-                    current ? "border-foreground bg-muted/40" : "border-border",
-                  )}
-                >
-                  <FileTextIcon
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                    strokeWidth={1.75}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] font-medium">
-                      {tpl.name}
+            {error && (
+              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {error}
+              </p>
+            )}
+            {successMsg && (
+              <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400">
+                {successMsg}
+              </p>
+            )}
+            {templates.length === 0 ? (
+              <p className="rounded-xl border border-border bg-card p-3.5 text-xs text-muted-foreground">
+                No templates available yet.
+              </p>
+            ) : (
+              templates.map((tpl) => {
+                const current = activeTemplateId === tpl.id;
+                const applying = applyingTemplateId === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    disabled={Boolean(applyingTemplateId)}
+                    onClick={() => applyTemplate(tpl.id)}
+                    className={cn(
+                      "flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60",
+                      current
+                        ? "border-foreground bg-muted/40"
+                        : "border-border",
+                    )}
+                  >
+                    {applying ? (
+                      <Loader2Icon className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" />
+                    ) : (
+                      <FileTextIcon
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                        strokeWidth={1.75}
+                      />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-medium">
+                        {tpl.name}
+                      </span>
+                      <span className="mt-0.5 block line-clamp-2 text-xs text-muted-foreground">
+                        {tpl.description}
+                      </span>
                     </span>
-                    <span className="mt-0.5 block line-clamp-2 text-xs text-muted-foreground">
-                      {tpl.description}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
       )}

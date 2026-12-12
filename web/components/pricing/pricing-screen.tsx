@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import axios from "axios";
 import { CheckIcon, GraduationCapIcon, XIcon } from "lucide-react";
 import { StudyBotMark } from "@/components/global/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
+import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import type {
   BillingInterval,
@@ -72,7 +74,7 @@ const PLANS: Array<{
     features: [
       { text: "6,000 credits a month", included: true },
       { text: "Unlimited files per chat", included: true },
-      { text: "Every model, incl. Claude Opus 5.5", included: true },
+      { text: "Every model, incl. top reasoning models", included: true },
       { text: "Humanizer, all strengths", included: true },
       { text: "Unlimited custom templates", included: true },
     ],
@@ -93,6 +95,14 @@ const COMPARE_ROWS = [
   { label: "Priority support", free: "—", pro: "—", max: "✓" },
 ];
 
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
 // Full-screen plans & pricing page matching Figcraft 05 Pricing
 export function PricingScreen() {
   const router = useRouter();
@@ -101,16 +111,23 @@ export function PricingScreen() {
   const { planChanged, workspaceHydrated } = useUserActions();
   const [interval, setInterval] = useState<BillingInterval>("year");
   const [switching, setSwitching] = useState<PlanTier | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (hydrated) return;
     let active = true;
-    api
-      .get<{ user: User; settings: UserSettingsData }>("/bootstrap")
-      .then(({ data }) => {
-        if (active && data.user) {
-          workspaceHydrated(data.user, data.settings);
-        }
+    authClient
+      .getSession()
+      .then((session) => {
+        if (!active || !session.data?.user) return;
+        return api
+          .get<{ user: User; settings: UserSettingsData }>("/bootstrap")
+          .then(({ data }) => {
+            if (active && data.user) {
+              workspaceHydrated(data.user, data.settings);
+            }
+          });
       })
       .catch(() => {
         // Signed-out visitors stay on public pricing view
@@ -125,6 +142,8 @@ export function PricingScreen() {
       router.push("/sign-up");
       return;
     }
+    setError(null);
+    setNotice(null);
     setSwitching(tier);
     try {
       const { data } = await api.post<{
@@ -136,15 +155,23 @@ export function PricingScreen() {
         billingInterval: interval,
       });
       planChanged(data.planTier, data.billingInterval, data.creditsLimit);
+      const selectedPlan = PLANS.find((p) => p.tier === data.planTier);
+      setNotice(
+        `Switched to ${selectedPlan?.name ?? data.planTier} (${data.billingInterval === "year" ? "yearly" : "monthly"}).`,
+      );
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not update your plan."));
     } finally {
       setSwitching(null);
     }
   };
 
+  const backHref = user.id ? "/chat" : "/";
+
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <header className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5">
-        <Link href="/chat" className="flex items-center gap-2.5">
+        <Link href={backHref} className="flex items-center gap-2.5">
           <StudyBotMark />
           <span className="text-base font-semibold tracking-[-0.02em]">
             StudyBot
@@ -157,7 +184,7 @@ export function PricingScreen() {
           aria-label="Close pricing"
           className="text-muted-foreground"
         >
-          <Link href="/chat">
+          <Link href={backHref}>
             <XIcon className="size-5" strokeWidth={1.75} />
           </Link>
         </Button>
@@ -206,9 +233,24 @@ export function PricingScreen() {
           </div>
         </div>
 
+        {error && (
+          <p className="mt-6 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-center text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="mt-6 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-center text-xs text-emerald-700 dark:text-emerald-400">
+            {notice}
+          </p>
+        )}
+
         <div className="mt-8 grid gap-4 md:grid-cols-3">
           {PLANS.map((plan) => {
-            const isCurrent = user.id && user.planTier === plan.tier;
+            const isCurrent = Boolean(
+              user.id &&
+              user.planTier === plan.tier &&
+              (plan.tier === "free" || user.billingInterval === interval),
+            );
             const price =
               interval === "year" ? plan.yearlyPrice : plan.monthlyPrice;
 
@@ -301,32 +343,34 @@ export function PricingScreen() {
         </div>
 
         <div className="mt-8 overflow-hidden rounded-2xl border border-border bg-card">
-          <table className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr className="border-b border-border bg-background/70 text-left text-xs text-muted-foreground">
-                <th className="px-5 py-3.5 font-medium">Compare plans</th>
-                <th className="px-4 py-3.5 text-center font-medium">Free</th>
-                <th className="px-4 py-3.5 text-center font-medium">Pro</th>
-                <th className="px-4 py-3.5 text-center font-medium">Max</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {COMPARE_ROWS.map((row) => (
-                <tr key={row.label}>
-                  <td className="px-5 py-3.5 font-medium">{row.label}</td>
-                  <td className="px-4 py-3.5 text-center text-muted-foreground">
-                    {row.free}
-                  </td>
-                  <td className="px-4 py-3.5 text-center text-muted-foreground">
-                    {row.pro}
-                  </td>
-                  <td className="px-4 py-3.5 text-center text-muted-foreground">
-                    {row.max}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] border-collapse text-[13px]">
+              <thead>
+                <tr className="border-b border-border bg-background/70 text-left text-xs text-muted-foreground">
+                  <th className="px-5 py-3.5 font-medium">Compare plans</th>
+                  <th className="px-4 py-3.5 text-center font-medium">Free</th>
+                  <th className="px-4 py-3.5 text-center font-medium">Pro</th>
+                  <th className="px-4 py-3.5 text-center font-medium">Max</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {COMPARE_ROWS.map((row) => (
+                  <tr key={row.label}>
+                    <td className="px-5 py-3.5 font-medium">{row.label}</td>
+                    <td className="px-4 py-3.5 text-center text-muted-foreground">
+                      {row.free}
+                    </td>
+                    <td className="px-4 py-3.5 text-center text-muted-foreground">
+                      {row.pro}
+                    </td>
+                    <td className="px-4 py-3.5 text-center text-muted-foreground">
+                      {row.max}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <p className="mt-5 text-xs text-muted-foreground">

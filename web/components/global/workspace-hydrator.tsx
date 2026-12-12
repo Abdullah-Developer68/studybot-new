@@ -120,9 +120,13 @@ function ShareDialog() {
 
   const copyLink = async () => {
     if (!fullUrl) return;
-    await navigator.clipboard.writeText(fullUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard API may be blocked in restricted contexts
+    }
   };
 
   return (

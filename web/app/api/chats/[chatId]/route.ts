@@ -12,6 +12,7 @@ import {
   skills,
 } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { isValidUuid } from "@/lib/utils";
 import type { AttachmentKind, Message, QuizData } from "@/types/chat";
 
 type RouteCtx = { params: Promise<{ chatId: string }> };
@@ -22,12 +23,9 @@ const patchChatSchema = z.object({
   pinned: z.boolean().optional(),
 });
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
   const { chatId } = await ctx.params;
-  if (!UUID_RE.test(chatId)) {
+  if (!isValidUuid(chatId)) {
     return Response.json(
       { error: { code: "NOT_FOUND", message: "Chat not found" } },
       { status: 404 },
@@ -205,6 +203,12 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
 
 export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
   const { chatId } = await ctx.params;
+  if (!isValidUuid(chatId)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Chat not found" } },
+      { status: 404 },
+    );
+  }
   const body = await req.json().catch(() => ({}));
   const parsed = patchChatSchema.safeParse(body);
   if (!parsed.success) {
@@ -219,6 +223,13 @@ export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
   if (parsed.data.course !== undefined) updateData.course = parsed.data.course;
   if (parsed.data.pinned !== undefined) {
     updateData.pinnedAt = parsed.data.pinned ? new Date() : null;
+  }
+
+  if (Object.keys(updateData).length === 0) {
+    return Response.json(
+      { error: { code: "BAD_REQUEST", message: "No fields to update" } },
+      { status: 400 },
+    );
   }
 
   const [updated] = await db
@@ -247,6 +258,12 @@ export const PATCH = withSession<RouteCtx>(async (req, ctx, session) => {
 
 export const DELETE = withSession<RouteCtx>(async (_req, ctx, session) => {
   const { chatId } = await ctx.params;
+  if (!isValidUuid(chatId)) {
+    return Response.json(
+      { error: { code: "NOT_FOUND", message: "Chat not found" } },
+      { status: 404 },
+    );
+  }
   const deleted = await db
     .delete(chats)
     .where(and(eq(chats.id, chatId), eq(chats.userId, session.user.id)))

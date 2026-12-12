@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import axios from "axios";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -9,6 +10,7 @@ import {
   MenuIcon,
   PlusIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/global/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,14 @@ const FILL_FROM_OPTIONS: Array<{ value: TemplateFieldSource; label: string }> =
     { value: "custom", label: "Custom" },
   ];
 
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
 // Full template editor matching Figcraft 09 Template editor
 export function TemplateEditor({ templateId }: { templateId: string }) {
   const user = useUser();
@@ -44,6 +54,9 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
   const { sheetOpened } = useUIActions();
 
   const [template, setTemplate] = useState<TemplateItem | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(true);
   const [previewMode, setPreviewMode] = useState(false);
@@ -55,13 +68,42 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
       .get<{ template: TemplateItem }>(`/templates/${templateId}`)
       .then(({ data }) => {
         if (!active) return;
+        setLoadError(null);
         setTemplate(data.template);
-        setSelectedFieldKey(data.template.fields[0]?.key ?? null);
+        setSelectedFieldKey(data.template.fields?.[0]?.key ?? null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(getApiErrorMessage(err, "Could not load this template."));
       });
     return () => {
       active = false;
     };
-  }, [templateId]);
+  }, [templateId, reloadKey]);
+
+  if (loadError) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+        <p className="text-sm font-medium text-foreground">{loadError}</p>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={() => {
+              setLoadError(null);
+              setReloadKey((k) => k + 1);
+            }}
+          >
+            Try again
+          </Button>
+          <Button asChild size="sm" className="rounded-full">
+            <Link href="/templates">Back to templates</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (!template || template.id !== templateId) {
     return (
@@ -72,10 +114,11 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
     );
   }
 
+  const fields = template.fields ?? [];
+  const markdown = template.body?.markdown ?? "";
+
   const selectedField =
-    template.fields.find((f) => f.key === selectedFieldKey) ??
-    template.fields[0] ??
-    null;
+    fields.find((f) => f.key === selectedFieldKey) ?? fields[0] ?? null;
 
   const updateLocal = (patch: Partial<TemplateItem>) => {
     setTemplate((prev) => (prev ? { ...prev, ...patch } : prev));
@@ -89,14 +132,18 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
   const updateSelectedField = (patch: Partial<TemplateFieldItem>) => {
     if (!selectedField) return;
     updateLocal({
-      fields: template.fields.map((f) =>
+      fields: fields.map((f) =>
         f.key === selectedField.key ? { ...f, ...patch } : f,
       ),
     });
   };
 
   const addField = () => {
-    const num = template.fields.length + 1;
+    const existingKeys = new Set(fields.map((f) => f.key));
+    let num = fields.length + 1;
+    while (existingKeys.has(`field_${num}`)) {
+      num += 1;
+    }
     const key = `field_${num}`;
     const nextField: TemplateFieldItem = {
       id: crypto.randomUUID(),
@@ -104,39 +151,44 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
       label: `Field ${num}`,
       fillFrom: "custom",
       required: false,
-      position: template.fields.length,
+      position: fields.length,
     };
     updateLocal({
-      fields: [...template.fields, nextField],
+      fields: [...fields, nextField],
       body: {
-        markdown: `${template.body.markdown}\n\n{{${key}}}`,
+        markdown: `${markdown}\n\n{{${key}}}`,
       },
     });
     setSelectedFieldKey(key);
   };
 
   const removeField = (key: string) => {
-    const remaining = template.fields.filter((f) => f.key !== key);
+    const remaining = fields.filter((f) => f.key !== key);
     updateLocal({ fields: remaining });
     setSelectedFieldKey(remaining[0]?.key ?? null);
   };
 
   const saveTemplate = async () => {
     if (saving) return;
+    if (!template.name.trim()) {
+      setSaveError("Template name cannot be empty.");
+      return;
+    }
+    setSaveError(null);
     setSaving(true);
     try {
       const { data } = await api.patch<{ template: TemplateItem }>(
         `/templates/${template.id}`,
         {
-          name: template.name,
+          name: template.name.trim(),
           description: template.description,
           category: template.category,
-          body: template.body,
+          body: { markdown },
           pageSetup: template.pageSetup,
           isDefault: template.isDefault,
-          fields: template.fields.map((f, idx) => ({
+          fields: fields.map((f, idx) => ({
             key: f.key,
-            label: f.label,
+            label: f.label.trim() || f.key,
             fillFrom: f.fillFrom,
             required: f.required,
             position: idx,
@@ -146,19 +198,39 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
       setTemplate(data.template);
       templateUpdated(data.template);
       setSavedNotice(true);
+    } catch (err) {
+      setSaveError(getApiErrorMessage(err, "Could not save template."));
     } finally {
       setSaving(false);
     }
   };
 
-  const renderPreviewMarkdown = (md: string) =>
-    md
-      .replace(/\{\{paper_title\}\}/g, "Causes of the First World War")
-      .replace(/\{\{student_name\}\}/g, user.name || "Sara Malik")
-      .replace(/\{\{university\}\}/g, "University of Manchester")
-      .replace(/\{\{course\}\}/g, "HIST 102")
-      .replace(/\{\{instructor\}\}/g, "Dr. A. Rahman")
-      .replace(/\{\{due_date\}\}/g, "14 November 2026");
+  const renderPreviewMarkdown = (md: string) => {
+    const sampleBySource: Record<TemplateFieldSource, string> = {
+      assignment_title: "Causes of the First World War",
+      student_name: user.name || "Sara Malik",
+      university: "University of Manchester",
+      course: "HIST 102",
+      instructor: "Dr. A. Rahman",
+      due_date: "14 November 2026",
+      custom: "",
+    };
+
+    let output = md;
+    for (const field of fields) {
+      const replacement =
+        sampleBySource[field.fillFrom] || `[${field.label || field.key}]`;
+      output = output.replaceAll(`{{${field.key}}}`, replacement);
+    }
+
+    return output
+      .replace(/\{\{paper_title\}\}/g, sampleBySource.assignment_title)
+      .replace(/\{\{student_name\}\}/g, sampleBySource.student_name)
+      .replace(/\{\{university\}\}/g, sampleBySource.university)
+      .replace(/\{\{course\}\}/g, sampleBySource.course)
+      .replace(/\{\{instructor\}\}/g, sampleBySource.instructor)
+      .replace(/\{\{due_date\}\}/g, sampleBySource.due_date);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -222,6 +294,20 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Document Canvas */}
         <div className="min-h-0 flex-1 overflow-y-auto bg-background/50 p-4 sm:p-8">
+          {saveError && (
+            <div className="mx-auto mb-4 flex w-full max-w-[740px] items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <span>{saveError}</span>
+              <button
+                type="button"
+                onClick={() => setSaveError(null)}
+                aria-label="Dismiss error"
+                className="shrink-0 rounded p-0.5 hover:bg-destructive/15"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="mx-auto flex min-h-[760px] w-full max-w-[740px] flex-col rounded-xl border border-border bg-card shadow-xs">
             {/* Header zone */}
             <div className="flex items-center justify-between border-b border-border/70 px-8 py-3 text-xs text-muted-foreground">
@@ -233,9 +319,9 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
 
             {/* Body */}
             <div className="flex flex-1 flex-col px-8 py-10 sm:px-12">
-              {!previewMode && template.fields.length > 0 && (
+              {!previewMode && fields.length > 0 && (
                 <div className="mb-8 flex flex-col items-center gap-2.5">
-                  {template.fields.map((field) => {
+                  {fields.map((field) => {
                     const active = selectedField?.key === field.key;
                     return (
                       <button
@@ -258,11 +344,11 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
 
               {previewMode ? (
                 <div className="whitespace-pre-wrap font-serif text-[15px] leading-[1.85]">
-                  {renderPreviewMarkdown(template.body.markdown)}
+                  {renderPreviewMarkdown(markdown)}
                 </div>
               ) : (
                 <textarea
-                  value={template.body.markdown}
+                  value={markdown}
                   onChange={(e) =>
                     updateLocal({ body: { markdown: e.target.value } })
                   }
@@ -361,7 +447,7 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
                 Fields
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {template.fields.map((field) => {
+                {fields.map((field) => {
                   const active = selectedField?.key === field.key;
                   return (
                     <button

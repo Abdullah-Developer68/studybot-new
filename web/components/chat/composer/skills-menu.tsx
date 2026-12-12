@@ -7,9 +7,10 @@ import { cn } from "@/lib/utils";
 import {
   CREATE_SKILL_OPTION,
   useComposerActions,
+  useFilteredSkills,
   useHighlightedOptionId,
 } from "@/zustand/stores/composer-store";
-import { useSkill, useSkills } from "@/zustand/stores/skills-store";
+import { useSkill } from "@/zustand/stores/skills-store";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 
 // Each chat input owns a menu id (from useId) and provides it here.
@@ -23,9 +24,9 @@ const optionTitle = "block truncate text-[13.5px] leading-[18px] font-medium";
 const optionDescription =
   "block truncate text-xs leading-4 text-muted-foreground";
 
-// "/" skills menu. "Create skill" is always first, then all skills.
+// "/" skills menu. "Create skill" is always first, then matching skills.
 export function SkillsMenu({ className }: { className?: string }) {
-  const skills = useSkills();
+  const skills = useFilteredSkills();
   const menuId = use(SkillsMenuIdContext);
 
   const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>();

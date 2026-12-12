@@ -2,11 +2,18 @@
 
 import { ChatInput } from "@/components/chat/composer/chat-input";
 import { useScrollbar } from "@/hooks/use-scrollbar";
+import {
+  useConversationError,
+  useConversationErrorChatId,
+} from "@/zustand/stores/conversation-store";
 import { ChatDisclaimer, ChatGreeting, ChatSuggestions } from "./chat-empty";
 
 // On phones, the input sits at the bottom below the suggestions
 export function NewChat() {
   const [attachScroll, scrollbar] = useScrollbar<HTMLElement>();
+  const error = useConversationError();
+  const errorChatId = useConversationErrorChatId();
+  const visibleError = error && errorChatId === null ? error : null;
 
   return (
     <>
@@ -21,6 +28,11 @@ export function NewChat() {
             <div className="mb-3 sm:hidden">
               <ChatDisclaimer />
             </div>
+            {visibleError && (
+              <p className="mb-2.5 rounded-md border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive">
+                {visibleError}
+              </p>
+            )}
             <ChatInput />
           </div>
           <ChatSuggestions />

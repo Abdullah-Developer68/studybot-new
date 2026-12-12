@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import axios from "axios";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -17,6 +18,7 @@ import {
   StarIcon,
   Trash2Icon,
   UploadIcon,
+  XIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/global/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -109,6 +111,16 @@ function TemplateThumbnail({ category }: { category: TemplateCategory }) {
   );
 }
 
+const MAX_TEMPLATE_FILE_BYTES = 10 * 1024 * 1024;
+
+function getApiErrorMessage(err: unknown, fallback: string) {
+  if (axios.isAxiosError(err)) {
+    const msg = err.response?.data?.error?.message;
+    if (typeof msg === "string" && msg.trim()) return msg;
+  }
+  return fallback;
+}
+
 // Templates gallery matching Figcraft 03 Templates & 08 All templates
 export function TemplatesGallery() {
   const router = useRouter();
@@ -129,6 +141,9 @@ export function TemplatesGallery() {
   const [newDesc, setNewDesc] = useState("");
   const [newCategory, setNewCategory] = useState<TemplateCategory>("essay");
   const [submitting, setSubmitting] = useState(false);
+  const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [uploadCategory, setUploadCategory] =
     useState<TemplateCategory>("essay");
   const uploadInputRef = useRef<HTMLInputElement>(null);
@@ -163,41 +178,70 @@ export function TemplatesGallery() {
     });
 
   const handleUseTemplate = async (tpl: TemplateItem) => {
-    const { data } = await api.post<{ assignment: AssignmentSummary }>(
-      "/assignments",
-      {
-        title: `New ${tpl.name.split("—")[0].trim()}`,
-        templateId: tpl.id,
-      },
-    );
-    assignmentAdded(data.assignment);
-    router.push(`/assignments/${data.assignment.id}`);
+    if (usingTemplateId) return;
+    setGalleryError(null);
+    setUsingTemplateId(tpl.id);
+    try {
+      const { data } = await api.post<{ assignment: AssignmentSummary }>(
+        "/assignments",
+        {
+          title: `New ${tpl.name.split("—")[0].trim() || "assignment"}`,
+          templateId: tpl.id,
+        },
+      );
+      assignmentAdded(data.assignment);
+      router.push(`/assignments/${data.assignment.id}`);
+    } catch (err) {
+      setGalleryError(
+        getApiErrorMessage(err, "Could not start an assignment from template."),
+      );
+    } finally {
+      setUsingTemplateId(null);
+    }
   };
 
   const handleToggleStar = async (tpl: TemplateItem) => {
-    const { data } = await api.patch<{ template: TemplateItem }>(
-      `/templates/${tpl.id}`,
-      { starred: !tpl.starred },
-    );
-    actions.templateUpdated(data.template);
+    setGalleryError(null);
+    try {
+      const { data } = await api.patch<{ template: TemplateItem }>(
+        `/templates/${tpl.id}`,
+        { starred: !tpl.starred },
+      );
+      actions.templateUpdated(data.template);
+    } catch (err) {
+      setGalleryError(getApiErrorMessage(err, "Could not update template."));
+    }
   };
 
   const handleSetDefault = async (tpl: TemplateItem) => {
-    const { data } = await api.patch<{ template: TemplateItem }>(
-      `/templates/${tpl.id}`,
-      { isDefault: true },
-    );
-    actions.templateUpdated(data.template);
+    setGalleryError(null);
+    try {
+      const { data } = await api.patch<{ template: TemplateItem }>(
+        `/templates/${tpl.id}`,
+        { isDefault: true },
+      );
+      actions.templateUpdated(data.template);
+    } catch (err) {
+      setGalleryError(
+        getApiErrorMessage(err, "Could not set default template."),
+      );
+    }
   };
 
   const handleDelete = async (tpl: TemplateItem) => {
-    await api.delete(`/templates/${tpl.id}`);
-    actions.templateRemoved(tpl.id);
+    setGalleryError(null);
+    try {
+      await api.delete(`/templates/${tpl.id}`);
+      actions.templateRemoved(tpl.id);
+    } catch (err) {
+      setGalleryError(getApiErrorMessage(err, "Could not delete template."));
+    }
   };
 
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || submitting) return;
+    setDialogError(null);
     setSubmitting(true);
     try {
       const { data } = await api.post<{ template: TemplateItem }>(
@@ -213,6 +257,8 @@ export function TemplatesGallery() {
       setNewName("");
       setNewDesc("");
       router.push(`/templates/${data.template.id}`);
+    } catch (err) {
+      setDialogError(getApiErrorMessage(err, "Could not create template."));
     } finally {
       setSubmitting(false);
     }
@@ -221,7 +267,12 @@ export function TemplatesGallery() {
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!file || submitting) return;
+    if (file.size > MAX_TEMPLATE_FILE_BYTES) {
+      setDialogError("File is larger than 10 MB. Choose a smaller file.");
+      return;
+    }
+    setDialogError(null);
     setSubmitting(true);
     try {
       const form = new FormData();
@@ -235,6 +286,10 @@ export function TemplatesGallery() {
       actions.templateAdded(data.template);
       actions.uploadDialogChanged(false);
       router.push(`/templates/${data.template.id}`);
+    } catch (err) {
+      setDialogError(
+        getApiErrorMessage(err, "Could not convert that file into a template."),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -280,6 +335,19 @@ export function TemplatesGallery() {
           </DropdownMenuContent>
         </DropdownMenu>
 
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setDialogError(null);
+            actions.uploadDialogChanged(true);
+          }}
+          className="hidden h-8 gap-1.5 rounded-full border-input bg-card px-3 text-[13px] md:inline-flex dark:bg-card"
+        >
+          <UploadIcon className="size-3.5" strokeWidth={1.75} />
+          Upload
+        </Button>
+
         <div className="flex overflow-hidden rounded-md border border-input bg-card">
           <button
             type="button"
@@ -308,6 +376,20 @@ export function TemplatesGallery() {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-6">
+          {galleryError && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <span>{galleryError}</span>
+              <button
+                type="button"
+                onClick={() => setGalleryError(null)}
+                aria-label="Dismiss error"
+                className="shrink-0 rounded p-0.5 hover:bg-destructive/15"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex flex-wrap items-center rounded-lg border border-border bg-background p-0.5">
               {CATEGORIES.map((cat) => {
@@ -348,7 +430,10 @@ export function TemplatesGallery() {
               {/* Create new template card */}
               <button
                 type="button"
-                onClick={() => actions.createDialogChanged(true)}
+                onClick={() => {
+                  setDialogError(null);
+                  actions.createDialogChanged(true);
+                }}
                 className="flex min-h-[280px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-input bg-card/50 p-6 text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
               >
                 <span className="flex size-10 items-center justify-center rounded-full bg-muted">
@@ -356,6 +441,12 @@ export function TemplatesGallery() {
                 </span>
                 <span className="text-xs font-medium">New template</span>
               </button>
+
+              {visible.length === 0 && (
+                <div className="flex min-h-[280px] flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground sm:col-span-1 lg:col-span-3">
+                  <p>No templates match your current filter.</p>
+                </div>
+              )}
 
               {visible.map((tpl) => (
                 <div
@@ -466,59 +557,86 @@ export function TemplatesGallery() {
             </div>
           ) : (
             <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
-              {visible.map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-muted/40"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleUseTemplate(tpl)}
-                        className="truncate text-sm font-medium hover:underline"
-                      >
-                        {tpl.name}
-                      </button>
-                      {tpl.isDefault && (
-                        <Badge className="h-5 rounded-full px-2 text-[10.5px]">
-                          Default
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {tpl.description}
-                    </p>
-                  </div>
-                  <span className="hidden text-xs text-muted-foreground sm:inline">
-                    {tpl.fields.length} fields · {CATEGORY_LABELS[tpl.category]}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      asChild
-                      className="h-8 rounded-full px-3 text-xs"
-                    >
-                      <Link href={`/templates/${tpl.id}`}>Edit</Link>
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => handleUseTemplate(tpl)}
-                      className="h-8 rounded-full px-3 text-xs"
-                    >
-                      Use
-                    </Button>
-                  </div>
+              {visible.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center text-sm text-muted-foreground">
+                  <p>No templates match your current filter.</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setDialogError(null);
+                      actions.createDialogChanged(true);
+                    }}
+                    className="h-8 gap-1.5 rounded-full px-3 text-xs"
+                  >
+                    <PlusIcon className="size-3.5" />
+                    New template
+                  </Button>
                 </div>
-              ))}
+              ) : (
+                visible.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-muted/40"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={Boolean(usingTemplateId)}
+                          onClick={() => handleUseTemplate(tpl)}
+                          className="truncate text-sm font-medium hover:underline disabled:opacity-60"
+                        >
+                          {tpl.name}
+                        </button>
+                        {tpl.isDefault && (
+                          <Badge className="h-5 rounded-full px-2 text-[10.5px]">
+                            Default
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {tpl.description}
+                      </p>
+                    </div>
+                    <span className="hidden text-xs text-muted-foreground sm:inline">
+                      {tpl.fields.length} fields ·{" "}
+                      {CATEGORY_LABELS[tpl.category]}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        asChild
+                        className="h-8 rounded-full px-3 text-xs"
+                      >
+                        <Link href={`/templates/${tpl.id}`}>Edit</Link>
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={Boolean(usingTemplateId)}
+                        onClick={() => handleUseTemplate(tpl)}
+                        className="h-8 rounded-full px-3 text-xs"
+                      >
+                        {usingTemplateId === tpl.id ? "Opening…" : "Use"}
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           )}
         </div>
       </div>
 
       {/* Create Template Dialog */}
-      <Dialog open={isCreateOpen} onOpenChange={actions.createDialogChanged}>
+      <Dialog
+        open={isCreateOpen}
+        onOpenChange={(open) => {
+          setDialogError(null);
+          actions.createDialogChanged(open);
+        }}
+      >
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>New template</DialogTitle>
@@ -530,6 +648,11 @@ export function TemplatesGallery() {
             onSubmit={handleCreateTemplate}
             className="flex flex-col gap-3.5"
           >
+            {dialogError && (
+              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {dialogError}
+              </p>
+            )}
             <div>
               <Label className="text-xs text-muted-foreground">Name</Label>
               <Input
@@ -589,7 +712,13 @@ export function TemplatesGallery() {
       </Dialog>
 
       {/* Upload Template Dialog */}
-      <Dialog open={isUploadOpen} onOpenChange={actions.uploadDialogChanged}>
+      <Dialog
+        open={isUploadOpen}
+        onOpenChange={(open) => {
+          setDialogError(null);
+          actions.uploadDialogChanged(open);
+        }}
+      >
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>Upload template</DialogTitle>
@@ -599,6 +728,11 @@ export function TemplatesGallery() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 py-2">
+            {dialogError && (
+              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {dialogError}
+              </p>
+            )}
             <div>
               <Label className="text-xs text-muted-foreground">Category</Label>
               <select
