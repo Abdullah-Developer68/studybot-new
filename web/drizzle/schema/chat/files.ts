@@ -24,6 +24,7 @@ export const files = pgTable(
     name: text("name").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     r2Key: text("r2_key").notNull().unique(),
+    extractedText: text("extracted_text"),
     parseStatus: parseStatusEnum("parse_status").notNull().default("pending"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

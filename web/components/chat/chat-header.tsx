@@ -1,19 +1,48 @@
 "use client";
 
-import { EllipsisIcon, MenuIcon, ShareIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { EllipsisIcon, MenuIcon, ShareIcon, Trash2Icon } from "lucide-react";
+import { ThemeToggle } from "@/components/global/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useActiveChatId } from "@/hooks/use-active-chat-id";
+import { api } from "@/lib/api-client";
 import { useActiveConversation } from "@/zustand/stores/conversation-store";
-import { useActiveThreadTitle } from "@/zustand/stores/threads-store";
+import {
+  useActiveThreadTitle,
+  useThreadsActions,
+} from "@/zustand/stores/threads-store";
 import { useUIActions } from "@/zustand/stores/ui-store";
-import { ThemeToggle } from "@/components/global/theme-toggle";
 
-// Top bar for the chat panel; adds the sidebar menu button on phones
 export function ChatHeader() {
-  const title = useActiveThreadTitle() ?? "New chat";
-  const course = useActiveConversation()?.course;
-  const { sheetOpened } = useUIActions();
-  const hasThread = Boolean(course);
+  const router = useRouter();
+  const chatId = useActiveChatId();
+  const activeConversation = useActiveConversation();
+  const title =
+    useActiveThreadTitle() ?? activeConversation?.title ?? "New chat";
+  const course = activeConversation?.course;
+  const { sheetOpened, shareDialogOpened } = useUIActions();
+  const { threadDeleted } = useThreadsActions();
+  const hasThread = Boolean(chatId);
+
+  const handleShare = async () => {
+    if (!chatId) return;
+    const { data } = await api.post<{ url: string }>("/share", { chatId });
+    shareDialogOpened(data.url, title);
+  };
+
+  const handleDelete = async () => {
+    if (!chatId) return;
+    await api.delete(`/chats/${chatId}`);
+    threadDeleted(chatId);
+    router.push("/chat");
+  };
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border pr-2 pl-2 sm:pr-4 sm:pl-5">
@@ -53,6 +82,7 @@ export function ChatHeader() {
         <>
           <Button
             variant="outline"
+            onClick={handleShare}
             className="hidden h-8 gap-1.5 rounded-full border-input bg-card px-3 text-[13px] sm:inline-flex dark:bg-card"
           >
             <ShareIcon className="size-3.5" strokeWidth={1.75} />
@@ -61,26 +91,40 @@ export function ChatHeader() {
           <Button
             variant="ghost"
             size="icon-lg"
+            onClick={handleShare}
             className="sm:hidden"
             aria-label="Share"
           >
             <ShareIcon className="size-[18px]" strokeWidth={1.75} />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="max-sm:size-9"
-            aria-label="More options"
-          >
-            <EllipsisIcon strokeWidth={1.75} />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="max-sm:size-9"
+                aria-label="More options"
+              >
+                <EllipsisIcon strokeWidth={1.75} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onClick={handleShare}>
+                <ShareIcon className="size-4" strokeWidth={1.75} />
+                Share chat
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+                <Trash2Icon className="size-4" strokeWidth={1.75} />
+                Delete chat
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </>
       )}
     </header>
   );
 }
 
-// Header shown while a chat loads. It doesn't read the URL, so it can be prerendered.
 export function ChatHeaderSkeleton() {
   const { sheetOpened } = useUIActions();
 

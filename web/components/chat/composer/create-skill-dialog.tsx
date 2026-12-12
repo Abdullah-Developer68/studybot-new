@@ -29,26 +29,22 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-media-query";
+import { useScrollbar } from "@/hooks/use-scrollbar";
+import { api } from "@/lib/api-client";
+import type { Skill } from "@/types/skill";
 import {
   useComposerActions,
   useIsCreateSkillOpen,
 } from "@/zustand/stores/composer-store";
 import { useSkillsActions } from "@/zustand/stores/skills-store";
-import { useScrollbar } from "@/hooks/use-scrollbar";
 
-// Fixed id is safe because the dialog mounts once, from the workspace layout
 const FORM_ID = "create-skill-form";
 
-// Mounted once in the workspace layout, not inside each chat input:
-// cached pages keep extra chat inputs mounted, which would open several dialogs.
-// Only mount while open so the form starts empty each time.
 export function CreateSkillDialogHost() {
   const open = useIsCreateSkillOpen();
   return open ? <CreateSkillDialog /> : null;
 }
 
-// Dialog on desktop, bottom drawer on phones.
-// Mount only while open so the form resets each time.
 export function CreateSkillDialog() {
   const isMobile = useIsMobile();
   const open = useIsCreateSkillOpen();
@@ -151,29 +147,35 @@ export function CreateSkillDialog() {
 }
 
 function CreateSkillForm() {
-  const { skillCreated } = useSkillsActions();
+  const { skillAdded } = useSkillsActions();
   const { skillSaved } = useComposerActions();
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const fieldId = useId();
   const slug = command || "command";
 
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim() || !command.trim() || !instructions.trim()) return;
+    setError(null);
+    try {
+      const { data } = await api.post<{ skill: Skill }>("/skills", {
+        name: name.trim(),
+        command: command.trim(),
+        instructions: instructions.trim(),
+      });
+      skillAdded(data.skill);
+      skillSaved();
+    } catch {
+      setError("Could not save skill. Command may already exist.");
+    }
+  };
+
   return (
-    <form
-      id={FORM_ID}
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!name.trim() || !command.trim()) return;
-        skillCreated({
-          name: name.trim(),
-          command: command.trim(),
-          instructions: instructions.trim(),
-        });
-        skillSaved();
-      }}
-    >
+    <form id={FORM_ID} className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      {error && <p className="text-xs text-destructive">{error}</p>}
       <div className="flex flex-col gap-2">
         <Label
           htmlFor={`${fieldId}-name`}
@@ -232,6 +234,7 @@ function CreateSkillForm() {
         </Label>
         <Textarea
           id={`${fieldId}-instructions`}
+          required
           value={instructions}
           onChange={(event) => setInstructions(event.target.value)}
           placeholder="Read the slides or notes I attach. Give me the 5 key points in plain English…"

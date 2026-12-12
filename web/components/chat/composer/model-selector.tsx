@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -13,6 +14,7 @@ import {
   SparklesIcon,
   StarIcon,
 } from "lucide-react";
+import { ProviderLogo } from "@/components/global/brand";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -27,6 +29,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/use-media-query";
+import { useScrollbar } from "@/hooks/use-scrollbar";
+import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { Capability, PickerFilter } from "@/types/model";
 import {
@@ -42,8 +46,7 @@ import {
   useSelectedModel,
   useVisibleModels,
 } from "@/zustand/stores/models-store";
-import { ProviderLogo } from "@/components/global/brand";
-import { useScrollbar } from "@/hooks/use-scrollbar";
+import { useUser } from "@/zustand/stores/user-store";
 
 const capabilityMeta: Record<
   Capability,
@@ -54,7 +57,6 @@ const capabilityMeta: Record<
   web: { label: "Web", Icon: GlobeIcon },
 };
 
-// Model button and picker (popover on desktop, bottom drawer on phones)
 export function ModelSelector() {
   const isMobile = useIsMobile();
   const selected = useSelectedModel();
@@ -113,7 +115,8 @@ function ModelPicker() {
   const heading = usePickerHeading();
   const list = useVisibleModels();
   const providers = useProviders();
-  const { pickerSearched } = useModelsActions();
+  const user = useUser();
+  const { pickerSearched, pickerClosed } = useModelsActions();
   const [attachRailScroll, railScrollbar] = useScrollbar<HTMLElement>();
   const [attachListScroll, listScrollbar] = useScrollbar<HTMLDivElement>();
 
@@ -124,18 +127,24 @@ function ModelPicker() {
         isMobile ? "max-h-[calc(85vh-24px)]" : "max-h-[min(640px,70vh)]",
       )}
     >
-      <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <SparklesIcon className="size-4" strokeWidth={1.75} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Unlock every model with Max</p>
-          <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            £11.99 / month · 3× the credits of Pro
-          </p>
+      {user.planTier !== "max" && (
+        <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <SparklesIcon className="size-4" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Unlock every model with Max</p>
+            <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+              £11.99 / month · 3× the credits of Pro
+            </p>
+          </div>
+          <Button asChild className="h-8 rounded-full px-3 text-[13px]">
+            <Link href="/pricing" onClick={pickerClosed}>
+              Upgrade
+            </Link>
+          </Button>
         </div>
-        <Button className="h-8 rounded-full px-3 text-[13px]">Upgrade</Button>
-      </div>
+      )}
 
       <div className="flex items-center gap-2 border-b border-border py-2.5 pr-3 pl-4 text-muted-foreground">
         <SearchIcon className="size-4 shrink-0" strokeWidth={1.75} />
@@ -213,7 +222,6 @@ function ModelPicker() {
   );
 }
 
-// Filter button in the picker's left rail
 function RailItem({
   filter,
   children,
@@ -245,18 +253,36 @@ function RailItem({
 function ModelRow({ id }: { id: string }) {
   const model = useModel(id);
   const selected = useIsModelSelected(id);
-  const { modelSelected } = useModelsActions();
+  const { modelSelected, modelFavouriteToggled } = useModelsActions();
   if (!model) return null;
 
+  const toggleFav = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !model.favourite;
+    modelFavouriteToggled(id, next);
+    await api.post(`/models/${id}/favourite`).catch(() => {
+      modelFavouriteToggled(id, !next);
+    });
+  };
+
   return (
-    <button
-      type="button"
+    <div
       role="option"
       aria-selected={selected}
-      onClick={() => modelSelected(id)}
+      tabIndex={0}
+      onClick={() => {
+        if (!model.locked) modelSelected(id);
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && !model.locked) {
+          e.preventDefault();
+          modelSelected(id);
+        }
+      }}
       className={cn(
-        "flex w-full gap-3 rounded-md px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+        "flex w-full cursor-pointer gap-3 rounded-md px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
         selected && "bg-muted hover:bg-muted",
+        model.locked && "cursor-not-allowed",
       )}
     >
       <ProviderLogo
@@ -273,14 +299,20 @@ function ModelRow({ id }: { id: string }) {
             {"£".repeat(model.cost)}
             <span className="text-input">{"£".repeat(3 - model.cost)}</span>
           </span>
-          <StarIcon
-            aria-label={model.favourite ? "Favourite" : "Not a favourite"}
-            className={cn(
-              "size-3.5 shrink-0",
-              model.favourite ? "fill-current text-foreground" : "text-faint",
-            )}
-            strokeWidth={1.75}
-          />
+          <button
+            type="button"
+            onClick={toggleFav}
+            aria-label={model.favourite ? "Remove favourite" : "Add favourite"}
+            className="rounded-sm p-0.5 hover:bg-muted"
+          >
+            <StarIcon
+              className={cn(
+                "size-3.5 shrink-0",
+                model.favourite ? "fill-current text-foreground" : "text-faint",
+              )}
+              strokeWidth={1.75}
+            />
+          </button>
         </span>
         <span className="mt-[3px] block truncate text-[12.5px] text-muted-foreground">
           {model.description}
@@ -318,6 +350,6 @@ function ModelRow({ id }: { id: string }) {
           />
         )}
       </span>
-    </button>
+    </div>
   );
 }

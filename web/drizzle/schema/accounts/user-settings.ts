@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { themeEnum } from "../enums";
 import { models } from "../chat/models";
 import { templates } from "../templates/templates";
@@ -10,6 +10,7 @@ export const userSettings = pgTable("user_settings", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   theme: themeEnum("theme").notNull().default("system"),
+  compactSidebar: boolean("compact_sidebar").notNull().default(false),
   defaultModelId: text("default_model_id").references(() => models.id, {
     onDelete: "set null",
   }),
@@ -17,10 +18,22 @@ export const userSettings = pgTable("user_settings", {
     () => templates.id,
     { onDelete: "set null" },
   ),
+  humanizerDefaults: jsonb("humanizer_defaults")
+    .notNull()
+    .default(
+      sql`'{"tone":"university","strength":"balanced","keepCitations":true}'::jsonb`,
+    ),
+  exportDefaults: jsonb("export_defaults")
+    .notNull()
+    .default(sql`'{"defaultFormat":"docx","includePageNumbers":true}'::jsonb`),
   notifications: jsonb("notifications")
     .notNull()
-    .default(sql`'{}'::jsonb`),
+    .default(
+      sql`'{"scanComplete":true,"creditAlerts":true,"productUpdates":false}'::jsonb`,
+    ),
   privacy: jsonb("privacy")
     .notNull()
-    .default(sql`'{}'::jsonb`),
+    .default(
+      sql`'{"zeroDataRetention":true,"noTraining":true,"saveHistory":true}'::jsonb`,
+    ),
 });

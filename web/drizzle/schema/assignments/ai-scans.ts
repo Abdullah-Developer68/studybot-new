@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { assignments } from "./assignments";
 
-// Stores ZeroGPT's detectText response for one scan
+// Stores AI detection scan results (Sapling REST API)
 export const aiScans = pgTable(
   "ai_scans",
   {
@@ -20,12 +20,28 @@ export const aiScans = pgTable(
     assignmentId: uuid("assignment_id")
       .notNull()
       .references(() => assignments.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull().default("sapling"),
     zerogptId: text("zerogpt_id").unique(),
     aiPct: numeric("ai_pct", {
       precision: 5,
       scale: 2,
       mode: "number",
     }).notNull(),
+    mixedPct: numeric("mixed_pct", {
+      precision: 5,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    humanPct: numeric("human_pct", {
+      precision: 5,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(100),
+    verdict: text("verdict").notNull().default("human"),
     textWords: integer("text_words").notNull(),
     aiWords: integer("ai_words").notNull(),
     feedback: text("feedback").notNull(),

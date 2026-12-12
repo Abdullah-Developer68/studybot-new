@@ -1,44 +1,50 @@
 import { create } from "zustand";
+import type { Attachment } from "@/types/chat";
 import { useSkill, useSkills } from "./skills-store";
 
-// Id for the "Create skill" row at the top of the skills menu
 export const CREATE_SKILL_OPTION = "create-skill";
 
 type ComposerStore = {
   text: string;
   pickedSkillId: string | null;
+  pickedTemplateId: string | null;
+  pendingAttachments: Attachment[];
+  isUploadingFile: boolean;
   isWebSearchOn: boolean;
-  // Stays true after Esc so the "/" menu stays closed until the user types
   isSkillsMenuDismissed: boolean;
-  // Highlighted "/" menu row; null means the first skill
   highlightedOptionId: string | null;
   isCreateSkillOpen: boolean;
   actions: {
     textChanged: (text: string) => void;
     optionHighlighted: (optionId: string) => void;
-    // Runs when the user picks a "/" menu row
     optionChosen: (optionId: string) => void;
     skillsMenuDismissed: () => void;
     skillRemoved: () => void;
+    templatePicked: (templateId: string | null) => void;
+    uploadStarted: () => void;
+    attachmentAdded: (file: Attachment) => void;
+    uploadFailed: () => void;
+    attachmentRemoved: (id: string) => void;
     createSkillClosed: () => void;
-    // Reopens the "/" menu after saving a new skill
     skillSaved: () => void;
     webSearchToggled: () => void;
-    messageSent: () => void;
+    composerCleared: () => void;
   };
 };
 
-// Helpers
-// True while typing a slash command: "/" then no spaces
 const isSlashCommand = (text: string) => /^\/\S*$/.test(text);
 
 const canSend = (s: ComposerStore) =>
-  s.text.trim().length > 0 || s.pickedSkillId !== null;
+  s.text.trim().length > 0 ||
+  s.pickedSkillId !== null ||
+  s.pendingAttachments.length > 0;
 
-// Store
 const useComposerStore = create<ComposerStore>()((set) => ({
   text: "",
   pickedSkillId: null,
+  pickedTemplateId: null,
+  pendingAttachments: [],
+  isUploadingFile: false,
   isWebSearchOn: false,
   isSkillsMenuDismissed: false,
   highlightedOptionId: null,
@@ -55,6 +61,18 @@ const useComposerStore = create<ComposerStore>()((set) => ({
       ),
     skillsMenuDismissed: () => set({ isSkillsMenuDismissed: true }),
     skillRemoved: () => set({ pickedSkillId: null }),
+    templatePicked: (pickedTemplateId) => set({ pickedTemplateId }),
+    uploadStarted: () => set({ isUploadingFile: true }),
+    attachmentAdded: (file) =>
+      set((s) => ({
+        isUploadingFile: false,
+        pendingAttachments: [...s.pendingAttachments, file],
+      })),
+    uploadFailed: () => set({ isUploadingFile: false }),
+    attachmentRemoved: (id) =>
+      set((s) => ({
+        pendingAttachments: s.pendingAttachments.filter((a) => a.id !== id),
+      })),
     createSkillClosed: () => set({ isCreateSkillOpen: false }),
     skillSaved: () =>
       set({
@@ -64,21 +82,27 @@ const useComposerStore = create<ComposerStore>()((set) => ({
         highlightedOptionId: null,
       }),
     webSearchToggled: () => set((s) => ({ isWebSearchOn: !s.isWebSearchOn })),
-    messageSent: () =>
-      set((s) => (canSend(s) ? { text: "", pickedSkillId: null } : s)),
+    composerCleared: () =>
+      set({
+        text: "",
+        pickedSkillId: null,
+        pickedTemplateId: null,
+        pendingAttachments: [],
+      }),
   },
 }));
 
-// State selectors
 export const useComposerText = () => useComposerStore((s) => s.text);
+export const usePickedTemplateId = () =>
+  useComposerStore((s) => s.pickedTemplateId);
+export const usePendingAttachments = () =>
+  useComposerStore((s) => s.pendingAttachments);
+export const useIsUploadingFile = () =>
+  useComposerStore((s) => s.isUploadingFile);
 export const useIsWebSearchOn = () => useComposerStore((s) => s.isWebSearchOn);
 export const useIsCreateSkillOpen = () =>
   useComposerStore((s) => s.isCreateSkillOpen);
-
-// Actions
 export const useComposerActions = () => useComposerStore((s) => s.actions);
-
-// Computed selectors
 export const useCanSend = () => useComposerStore(canSend);
 
 export const usePickedSkill = () =>
@@ -92,7 +116,6 @@ export const useIsSkillsMenuOpen = () =>
       !s.isCreateSkillOpen,
   );
 
-// Highlighted "/" menu row, defaulting to the first skill
 export function useHighlightedOptionId() {
   const skills = useSkills();
   const chosen = useComposerStore((s) => s.highlightedOptionId);

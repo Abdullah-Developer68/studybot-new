@@ -30,6 +30,8 @@ export const assignments = pgTable(
       onDelete: "set null",
     }),
     title: text("title").notNull(),
+    course: text("course"),
+    fileFormat: text("file_format").notNull().default("docx"),
     doc: jsonb("doc").notNull(),
     status: assignmentStatusEnum("status").notNull().default("draft"),
     // Latest scan score, cached for the library table

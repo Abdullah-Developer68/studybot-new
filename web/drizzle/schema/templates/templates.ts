@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -28,6 +29,7 @@ export const templates = pgTable(
     }),
     body: jsonb("body").notNull(),
     pageSetup: jsonb("page_setup").notNull(),
+    starred: boolean("starred").notNull().default(false),
     usageCount: integer("usage_count").notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()

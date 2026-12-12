@@ -48,9 +48,19 @@ export function LandingHeader() {
         </span>
       </Link>
       <div className="flex items-center gap-2">
+        <Button
+          asChild
+          variant="ghost"
+          className="hidden rounded-full px-3 sm:inline-flex"
+        >
+          <Link href="/pricing">Pricing</Link>
+        </Button>
         <ThemeToggle className="hidden sm:flex" />
         <ThemeToggle variant="icon" className="sm:hidden" />
         <Button asChild variant="outline" className="rounded-full px-4">
+          <Link href="/sign-in">Sign in</Link>
+        </Button>
+        <Button asChild className="rounded-full px-4">
           <Link href="/chat">Open app</Link>
         </Button>
       </div>

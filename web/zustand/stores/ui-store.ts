@@ -1,47 +1,43 @@
 import { create } from "zustand";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { SidebarMode } from "@/types/ui";
 
 type UIStore = {
-  // Desktop: sidebar shrinks to the icon rail
   isSidebarCollapsed: boolean;
-  // Tablet and phone: full sidebar opens as a sheet
   isSheetOpen: boolean;
-  sidebarMode: SidebarMode;
+  shareUrl: string | null;
+  shareTitle: string | null;
   actions: {
     sidebarCollapsed: () => void;
     sidebarExpanded: () => void;
     sheetOpened: () => void;
     sheetClosed: () => void;
-    sidebarModeChanged: (mode: SidebarMode) => void;
+    shareDialogOpened: (url: string, title: string) => void;
+    shareDialogClosed: () => void;
   };
 };
 
-// Store
 const useUIStore = create<UIStore>()((set) => ({
   isSidebarCollapsed: false,
   isSheetOpen: false,
-  sidebarMode: "chat",
+  shareUrl: null,
+  shareTitle: null,
   actions: {
     sidebarCollapsed: () => set({ isSidebarCollapsed: true }),
     sidebarExpanded: () => set({ isSidebarCollapsed: false }),
     sheetOpened: () => set({ isSheetOpen: true }),
     sheetClosed: () => set({ isSheetOpen: false }),
-    sidebarModeChanged: (mode) => set({ sidebarMode: mode }),
+    shareDialogOpened: (shareUrl, shareTitle) => set({ shareUrl, shareTitle }),
+    shareDialogClosed: () => set({ shareUrl: null, shareTitle: null }),
   },
 }));
 
-// State selectors
 export const useIsSidebarCollapsed = () =>
   useUIStore((s) => s.isSidebarCollapsed);
 export const useIsSheetOpen = () => useUIStore((s) => s.isSheetOpen);
-export const useSidebarMode = () => useUIStore((s) => s.sidebarMode);
-
-// Actions
+export const useShareUrl = () => useUIStore((s) => s.shareUrl);
+export const useShareTitle = () => useUIStore((s) => s.shareTitle);
 export const useUIActions = () => useUIStore((s) => s.actions);
 
-// Computed selectors
-// Expands the sidebar on desktop, or opens the sheet on smaller screens
 export function useExpandSidebar() {
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const { sidebarExpanded, sheetOpened } = useUIActions();

@@ -1,46 +1,34 @@
 import { create } from "zustand";
-import { skills as initialSkills } from "@/components/chat/data";
 import type { Skill } from "@/types/skill";
-
-type SkillDraft = Pick<Skill, "name" | "command"> & { instructions: string };
 
 type SkillsStore = {
   skills: Skill[];
   actions: {
-    // Adds the new skill at the top and marks it as new
-    skillCreated: (draft: SkillDraft) => void;
+    skillsLoaded: (skills: Skill[]) => void;
+    skillAdded: (skill: Skill) => void;
+    skillRemoved: (id: string) => void;
   };
 };
 
-// Store
 const useSkillsStore = create<SkillsStore>()((set) => ({
-  skills: initialSkills,
+  skills: [],
   actions: {
-    skillCreated: (draft) =>
+    skillsLoaded: (skills) => set({ skills }),
+    skillAdded: (skill) =>
       set((s) => ({
         skills: [
-          {
-            id: crypto.randomUUID(),
-            name: draft.name,
-            command: draft.command,
-            description: draft.instructions.split("\n")[0],
-            instructions: draft.instructions,
-            isNew: true,
-          },
-          ...s.skills.map((skill) =>
-            skill.isNew ? { ...skill, isNew: false } : skill,
+          { ...skill, isNew: true },
+          ...s.skills.map((item) =>
+            item.isNew ? { ...item, isNew: false } : item,
           ),
         ],
       })),
+    skillRemoved: (id) =>
+      set((s) => ({ skills: s.skills.filter((item) => item.id !== id) })),
   },
 }));
 
-// State selectors
 export const useSkills = () => useSkillsStore((s) => s.skills);
-
-// Actions
 export const useSkillsActions = () => useSkillsStore((s) => s.actions);
-
-// Computed selectors
 export const useSkill = (id: string | null) =>
   useSkillsStore((s) => s.skills.find((skill) => skill.id === id));

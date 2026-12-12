@@ -1,18 +1,35 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
+  BoxIcon,
+  CheckIcon,
   CopyIcon,
   FileSpreadsheetIcon,
+  FileTextIcon,
   ImageIcon,
+  PencilLineIcon,
   PresentationIcon,
   RefreshCwIcon,
   ThumbsUpIcon,
 } from "lucide-react";
+import { Streamdown } from "streamdown";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { useAttachment, useMessage } from "@/zustand/stores/conversation-store";
+import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { useScrollbar } from "@/hooks/use-scrollbar";
+import { api } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+import type { AssignmentSummary } from "@/types/assignment";
+import { useAssignmentsActions } from "@/zustand/stores/assignments-store";
+import {
+  useActiveConversation,
+  useAttachment,
+  useConversationActions,
+  useMessage,
+} from "@/zustand/stores/conversation-store";
+import { QuizCard } from "./quiz-card";
 
 export function FileChip({ id }: { id: string }) {
   const file = useAttachment(id);
@@ -69,56 +86,147 @@ export function UserMessage({ id }: { id: string }) {
         </div>
       )}
       <div className="max-w-[min(560px,88%)] rounded-[14px_14px_4px_14px] bg-muted px-3.5 py-2.5 leading-[1.55]">
-        {message.text}
+        {(message.skill || message.templateName) && (
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+            {message.skill && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-skill-border bg-skill-tint px-2 py-0.5 text-xs font-medium text-skill">
+                <BoxIcon className="size-3" strokeWidth={1.75} />
+                {message.skill.name}
+              </span>
+            )}
+            {message.templateName && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground">
+                <FileTextIcon className="size-3" strokeWidth={1.75} />
+                {message.templateName}
+              </span>
+            )}
+          </div>
+        )}
+        <span className="whitespace-pre-wrap">{message.text}</span>
       </div>
     </div>
   );
 }
 
-// Assistant reply wrapper; children will later be streamed markdown
 export function AssistantMessage({
   id,
-  children,
+  onRegenerate,
 }: {
   id: string;
-  children: React.ReactNode;
+  onRegenerate?: () => void;
 }) {
+  const router = useRouter();
+  const chatId = useActiveChatId();
+  const conversation = useActiveConversation();
   const message = useMessage(id);
-  const meta = message?.role === "assistant" ? message.meta : undefined;
+  const { messageFeedbackUpdated } = useConversationActions();
+  const { assignmentAdded } = useAssignmentsActions();
+  const [copied, setCopied] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  if (message?.role !== "assistant") return null;
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(message.text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const handleFeedback = async () => {
+    const next = message.feedback === 1 ? null : 1;
+    messageFeedbackUpdated(message.id, next);
+    await api.patch(`/messages/${message.id}`, { feedback: next }).catch(() => {
+      messageFeedbackUpdated(message.id, message.feedback ?? null);
+    });
+  };
+
+  const handleOpenInWrite = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { data } = await api.post<{ assignment: AssignmentSummary }>(
+        "/assignments",
+        {
+          title: conversation?.title || "Chat assignment",
+          course: conversation?.course || undefined,
+          chatId: chatId || undefined,
+          initialMarkdown: message.text,
+        },
+      );
+      assignmentAdded(data.assignment);
+      router.push(`/assignments/${data.assignment.id}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-3.5 leading-[1.65]">
-      {children}
+      <div className="prose-studybot text-[14.5px] leading-[1.65] [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3.5 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p:first-child]:mt-0 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/60 [&_pre]:p-3.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-md [&_table]:border [&_table]:border-border [&_table]:text-[13px] [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:bg-background [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5">
+        <Streamdown>{message.text}</Streamdown>
+      </div>
+
+      {message.quiz && <QuizCard quiz={message.quiz} />}
+
       <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 text-muted-foreground">
-        <MessageActions />
-        {meta && <span className="ml-2 text-xs">{meta}</span>}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground"
+          aria-label="Copy"
+          title="Copy"
+          onClick={handleCopy}
+        >
+          {copied ? (
+            <CheckIcon className="size-4 text-emerald-600" strokeWidth={1.75} />
+          ) : (
+            <CopyIcon strokeWidth={1.75} />
+          )}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(
+            "text-muted-foreground",
+            message.feedback === 1 && "text-foreground",
+          )}
+          aria-label="Good response"
+          title="Good response"
+          onClick={handleFeedback}
+        >
+          <ThumbsUpIcon
+            className={cn(message.feedback === 1 && "fill-current")}
+            strokeWidth={1.75}
+          />
+        </Button>
+        {onRegenerate && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground"
+            aria-label="Regenerate"
+            title="Regenerate"
+            onClick={onRegenerate}
+          >
+            <RefreshCwIcon strokeWidth={1.75} />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={exporting}
+          onClick={handleOpenInWrite}
+          className="h-7 gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <PencilLineIcon className="size-3.5" strokeWidth={1.75} />
+          {exporting ? "Opening…" : "Open in Write"}
+        </Button>
+        {message.meta && <span className="ml-2 text-xs">{message.meta}</span>}
       </div>
     </div>
   );
 }
 
-const messageActions = [
-  { label: "Copy", Icon: CopyIcon },
-  { label: "Good response", Icon: ThumbsUpIcon },
-  { label: "Regenerate", Icon: RefreshCwIcon },
-];
-
-function MessageActions() {
-  return messageActions.map(({ label, Icon }) => (
-    <Button
-      key={label}
-      variant="ghost"
-      size="icon"
-      className="text-muted-foreground"
-      aria-label={label}
-      title={label}
-    >
-      <Icon strokeWidth={1.75} />
-    </Button>
-  ));
-}
-
-// Styled table for assistant replies
 export function AnswerTable({
   children,
   className,

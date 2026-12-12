@@ -1,0 +1,100 @@
+import "server-only";
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { nextCookies } from "better-auth/next-js";
+import { db } from "@/drizzle";
+import * as schema from "@/drizzle/schema";
+import { creditLedger, skills, userSettings } from "@/drizzle/schema";
+
+const STARTER_SKILLS = [
+  {
+    name: "Exam revision",
+    command: "revise",
+    instructions:
+      "Flashcards and a 7-day plan from your notes. Break topics into daily goals with active recall prompts.",
+  },
+  {
+    name: "Harvard referencing",
+    command: "cite",
+    instructions:
+      "Checks and formats every citation in strict Harvard style with an alphabetised reference list.",
+  },
+  {
+    name: "Explain like a tutor",
+    command: "tutor",
+    instructions:
+      "Step by step, with a check question at the end. Keep explanations clear and grounded in course level.",
+  },
+  {
+    name: "Lab report checker",
+    command: "labcheck",
+    instructions:
+      "Method, results and units against IMRaD. Flag missing error bars, controls, or SI units.",
+  },
+  {
+    name: "Essay feedback",
+    command: "feedback",
+    instructions:
+      "Argument, structure and clarity notes. Highlight weak transitions and suggest stronger thesis framing.",
+  },
+];
+
+export const auth = betterAuth({
+  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+  secret: process.env.BETTER_AUTH_SECRET,
+  database: drizzleAdapter(db, {
+    provider: "pg",
+    schema,
+    usePlural: true,
+  }),
+  advanced: {
+    database: {
+      generateId: "uuid",
+    },
+  },
+  emailAndPassword: {
+    enabled: true,
+    // Prototype mode allows instant sign-in without an external email provider
+    requireEmailVerification: false,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+  },
+  session: {
+    expiresIn: 60 * 60 * 24 * 7,
+    updateAge: 60 * 60 * 24,
+    cookieCache: {
+      enabled: true,
+      maxAge: 5 * 60,
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          // Initialize settings, starting credits, and starter skills for new accounts
+          await db
+            .insert(userSettings)
+            .values({ userId: user.id })
+            .onConflictDoNothing();
+          await db.insert(creditLedger).values({
+            userId: user.id,
+            delta: 2000,
+            reason: "monthly_grant",
+          });
+          await db
+            .insert(skills)
+            .values(
+              STARTER_SKILLS.map((s) => ({
+                userId: user.id,
+                name: s.name,
+                command: s.command,
+                instructions: s.instructions,
+              })),
+            )
+            .onConflictDoNothing();
+        },
+      },
+    },
+  },
+  plugins: [nextCookies()],
+});

@@ -1,5 +1,7 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
+export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
+
 export const planTierEnum = pgEnum("plan_tier", ["free", "pro", "max"]);
 
 export const billingIntervalEnum = pgEnum("billing_interval", [

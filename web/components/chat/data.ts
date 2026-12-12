@@ -146,6 +146,8 @@ export const models: Model[] = [
 ];
 
 export const sampleConversation: Conversation = {
+  id: "sample",
+  title: "Mitosis vs meiosis, key differences",
   course: "BIO 210",
   contextUsed: 18,
   messages: [
@@ -168,14 +170,26 @@ export const sampleConversation: Conversation = {
         },
       ],
     },
-    { id: "m2", role: "assistant", meta: "GPT-6 Luna · 2 sources · Humanized" },
+    {
+      id: "m2",
+      role: "assistant",
+      text: "Mitosis makes 2 identical diploid cells; meiosis makes 4 haploid gametes.",
+      meta: "GPT-6 Luna · 2 sources · Humanized",
+    },
   ],
 };
 
 export const user: User = {
+  id: "demo",
   name: "Sara Malik",
   firstName: "Sara",
   email: "sara@uni.edu",
+  emailVerified: true,
   initials: "SM",
   plan: "Pro",
+  planTier: "pro",
+  billingInterval: "year",
+  creditsUsed: 0,
+  creditsLimit: 2000,
+  creditsBalance: 2000,
 };

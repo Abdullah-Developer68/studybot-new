@@ -1,6 +1,9 @@
 // Schema files grouped by domain; drizzle-kit and the db client load everything from here
 export * from "./enums";
 export * from "./accounts/users";
+export * from "./accounts/sessions";
+export * from "./accounts/auth-accounts";
+export * from "./accounts/verifications";
 export * from "./accounts/plans";
 export * from "./accounts/user-settings";
 export * from "./accounts/user-favourite-models";

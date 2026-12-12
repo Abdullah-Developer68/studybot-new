@@ -10,7 +10,7 @@ import {
 import { assignments } from "./assignments";
 import { humanizeReadabilityEnum, humanizeStrengthEnum } from "../enums";
 
-// Options sent to ZeroGPT's humanize endpoint, and the passages it rewrote
+// Options sent to the humanizer endpoint, and the passages it rewrote
 export const humanizeRuns = pgTable(
   "humanize_runs",
   {
@@ -18,6 +18,7 @@ export const humanizeRuns = pgTable(
     assignmentId: uuid("assignment_id")
       .notNull()
       .references(() => assignments.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull().default("sapling"),
     readability: humanizeReadabilityEnum("readability").notNull(),
     purpose: text("purpose").notNull(),
     strength: humanizeStrengthEnum("strength").notNull(),
