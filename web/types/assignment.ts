@@ -43,6 +43,8 @@ export type AssignmentDoc = {
   lineSpacing: "single" | "1.5" | "double";
   metaLine: string;
   blocks: DocBlock[];
+  // Native Tiptap / ProseMirror JSON document for full inline rich-text formatting
+  tiptapJson?: Record<string, unknown>;
   headerFooter?: HeaderFooterConfig;
 };
 

@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/react";
 import { generateText } from "ai";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -6,6 +7,10 @@ import { assignments, creditLedger } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { docToPlainText, markdownToBlocks } from "@/lib/document";
 import { getOpenRouter, resolveOpenRouterModelId } from "@/lib/openrouter";
+import {
+  applyRewrittenBlocksToTiptap,
+  blocksToTiptapJson,
+} from "@/lib/tiptap-doc";
 import type { AssignmentDoc } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -73,11 +78,18 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
       maxOutputTokens: 800,
     });
 
+    const updatedBlocks = currentDoc.blocks.map((b) =>
+      b.id === target.id ? { ...b, text: edited.trim() } : b,
+    );
+    const nextTiptapJson = applyRewrittenBlocksToTiptap(
+      currentDoc.tiptapJson as JSONContent | undefined,
+      new Map([[target.id, edited.trim()]]),
+      updatedBlocks,
+    );
     nextDoc = {
       ...currentDoc,
-      blocks: currentDoc.blocks.map((b) =>
-        b.id === target.id ? { ...b, text: edited.trim() } : b,
-      ),
+      blocks: updatedBlocks,
+      tiptapJson: nextTiptapJson as Record<string, unknown>,
     };
   } else {
     const plain = docToPlainText(currentDoc);
@@ -89,9 +101,11 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
       maxOutputTokens: 2000,
     });
 
+    const newBlocks = markdownToBlocks(editedMd);
     nextDoc = {
       ...currentDoc,
-      blocks: markdownToBlocks(editedMd),
+      blocks: newBlocks,
+      tiptapJson: blocksToTiptapJson(newBlocks) as Record<string, unknown>,
     };
   }
 

@@ -1,9 +1,11 @@
+import type { JSONContent } from "@tiptap/react";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle";
 import { assignments, creditLedger, humanizeRuns } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { humanizeWithSapling } from "@/lib/sapling";
+import { applyRewrittenBlocksToTiptap } from "@/lib/tiptap-doc";
 import type { AssignmentDoc } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -88,7 +90,17 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     }
   }
 
-  const nextDoc: AssignmentDoc = { ...currentDoc, blocks: updatedBlocks };
+  const rewrittenMap = new Map(passages.map((p) => [p.blockId, p.rewritten]));
+  const nextTiptapJson = applyRewrittenBlocksToTiptap(
+    currentDoc.tiptapJson as JSONContent | undefined,
+    rewrittenMap,
+    updatedBlocks,
+  );
+  const nextDoc: AssignmentDoc = {
+    ...currentDoc,
+    blocks: updatedBlocks,
+    tiptapJson: nextTiptapJson as Record<string, unknown>,
+  };
 
   await db
     .update(assignments)

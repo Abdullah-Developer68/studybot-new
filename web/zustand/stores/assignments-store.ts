@@ -26,6 +26,8 @@ type AssignmentsStore = {
   isHumanizing: boolean;
   isAiEditing: boolean;
   lastHumanizeEngine: string | null;
+  // Incremented when Humanizer or AI Edit replaces doc externally so Tiptap syncs
+  externalDocVersion: number;
   undoStack: AssignmentDoc[];
   redoStack: AssignmentDoc[];
   actions: {
@@ -89,6 +91,7 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
   isHumanizing: false,
   isAiEditing: false,
   lastHumanizeEngine: null,
+  externalDocVersion: 0,
   undoStack: [],
   redoStack: [],
   actions: {
@@ -246,6 +249,7 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
           ? {
               isHumanizing: false,
               lastHumanizeEngine: engine,
+              externalDocVersion: s.externalDocVersion + 1,
               undoStack: [...s.undoStack.slice(-24), s.active.doc],
               active: {
                 ...s.active,
@@ -264,6 +268,7 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
           ? {
               isAiEditing: false,
               isAiFloatOpen: false,
+              externalDocVersion: s.externalDocVersion + 1,
               undoStack: [...s.undoStack.slice(-24), s.active.doc],
               active: {
                 ...s.active,
@@ -306,6 +311,8 @@ export const useIsHumanizing = () => useAssignmentsStore((s) => s.isHumanizing);
 export const useIsAiEditing = () => useAssignmentsStore((s) => s.isAiEditing);
 export const useLastHumanizeEngine = () =>
   useAssignmentsStore((s) => s.lastHumanizeEngine);
+export const useExternalDocVersion = () =>
+  useAssignmentsStore((s) => s.externalDocVersion);
 export const useCanUndo = () =>
   useAssignmentsStore((s) => s.undoStack.length > 0);
 export const useCanRedo = () =>

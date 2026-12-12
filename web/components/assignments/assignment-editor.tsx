@@ -3,6 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import CharacterCount from "@tiptap/extension-character-count";
+import TiptapImage from "@tiptap/extension-image";
+import Placeholder from "@tiptap/extension-placeholder";
+import {
+  Table,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from "@tiptap/extension-table";
+import TextAlign from "@tiptap/extension-text-align";
+import { FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
+import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
 import {
   AlignCenterIcon,
   AlignLeftIcon,
@@ -47,22 +60,19 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api-client";
+import { blocksToTiptapJson, tiptapJsonToBlocks } from "@/lib/tiptap-doc";
 import { cn } from "@/lib/utils";
 import type {
   AiScanResult,
   AssignmentDetail,
   AssignmentDoc,
-  DocBlock,
-  DocBlockType,
-  SentenceScore,
 } from "@/types/assignment";
 import {
   useActiveAssignment,
   useAssignmentSaveState,
   useAssignmentsActions,
-  useCanRedo,
-  useCanUndo,
   useEditorRightPanel,
+  useExternalDocVersion,
   useIsAiEditing,
   useIsAiFloatOpen,
   useIsScanning,
@@ -73,62 +83,20 @@ import { useUIActions } from "@/zustand/stores/ui-store";
 import { useUserActions } from "@/zustand/stores/user-store";
 import { HumanizerPanel } from "./humanizer-panel";
 import { ScanResultsPanel } from "./scan-results-panel";
+import {
+  AiHighlightExtension,
+  PageBreak,
+  aiHighlightPluginKey,
+} from "./tiptap-extensions";
 
-// Renders a paragraph with inline sentence-level AI highlight spans (red >= 70%, amber 35-69%)
-function HighlightedText({
-  text,
-  flagged,
-}: {
-  text: string;
-  flagged: SentenceScore[];
-}) {
-  if (!flagged.length) return <>{text}</>;
-
-  const ranges: Array<{ start: number; end: number; score: number }> = [];
-  for (const item of flagged) {
-    const snippet = item.sentence.trim();
-    if (!snippet) continue;
-    const idx = text.indexOf(snippet);
-    if (idx >= 0) {
-      ranges.push({ start: idx, end: idx + snippet.length, score: item.score });
-    }
+function initialTiptapContent(doc: AssignmentDoc): JSONContent {
+  if (doc.tiptapJson && typeof doc.tiptapJson === "object") {
+    return doc.tiptapJson as JSONContent;
   }
-  if (ranges.length === 0) return <>{text}</>;
-
-  ranges.sort((a, b) => a.start - b.start);
-  const parts: React.ReactNode[] = [];
-  let cursor = 0;
-
-  ranges.forEach((r, i) => {
-    if (r.start < cursor) return;
-    if (r.start > cursor) {
-      parts.push(<span key={`t-${i}`}>{text.slice(cursor, r.start)}</span>);
-    }
-    const isAi = r.score >= 70;
-    parts.push(
-      <mark
-        key={`h-${i}`}
-        title={`${r.score}% AI`}
-        className={cn(
-          "rounded-xs px-0.5 text-inherit",
-          isAi
-            ? "bg-red-500/15 underline decoration-red-400/70 decoration-2 underline-offset-4 dark:bg-red-500/25"
-            : "bg-amber-500/15 underline decoration-amber-400/70 decoration-2 underline-offset-4 dark:bg-amber-500/25",
-        )}
-      >
-        {text.slice(r.start, r.end)}
-      </mark>,
-    );
-    cursor = r.end;
-  });
-
-  if (cursor < text.length) {
-    parts.push(<span key="tail">{text.slice(cursor)}</span>);
-  }
-  return <>{parts}</>;
+  return blocksToTiptapJson(doc.blocks ?? []);
 }
 
-// Assignment rich document editor matching Figcraft 02, 02e, 02f, 02h, 02i
+// Assignment rich-text editor powered by Tiptap + ProseMirror AI highlight decorations
 export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   const assignment = useActiveAssignment();
   const saveState = useAssignmentSaveState();
@@ -137,15 +105,13 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   const selectedBlockId = useSelectedBlockId();
   const isScanning = useIsScanning();
   const isAiEditing = useIsAiEditing();
-  const canUndo = useCanUndo();
-  const canRedo = useCanRedo();
+  const externalDocVersion = useExternalDocVersion();
   const actions = useAssignmentsActions();
   const { sheetOpened, shareDialogOpened } = useUIActions();
   const userActions = useUserActions();
   const models = useModels();
   const defaultModel = useSelectedModel();
 
-  const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiScope, setAiScope] = useState<"document" | "block">("document");
   const [aiModelId, setAiModelId] = useState(defaultModel.id);
@@ -158,14 +124,99 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   });
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const latestDocRef = useRef<AssignmentDoc | null>(null);
+  const loadedAssignmentIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    latestDocRef.current = assignment?.doc ?? null;
+  }, [assignment?.doc]);
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+      }),
+      TextStyle,
+      FontFamily,
+      FontSize,
+      TextAlign.configure({
+        types: ["heading", "paragraph"],
+      }),
+      Table.configure({ resizable: true }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      TiptapImage.configure({ inline: false, allowBase64: true }),
+      Placeholder.configure({
+        placeholder:
+          "Start writing your assignment here, or click AI in the toolbar to draft…",
+      }),
+      CharacterCount,
+      PageBreak,
+      AiHighlightExtension.configure({ flagged: [] }),
+    ],
+    content: "",
+    editorProps: {
+      attributes: {
+        class: "studybot-tiptap",
+      },
+    },
+    onUpdate({ editor: ed }) {
+      const base = latestDocRef.current;
+      if (!base) return;
+      const json = ed.getJSON();
+      const blocks = tiptapJsonToBlocks(json);
+      const nextDoc: AssignmentDoc = {
+        ...base,
+        blocks,
+        tiptapJson: json as Record<string, unknown>,
+      };
+      latestDocRef.current = nextDoc;
+      actions.docChanged(nextDoc, false);
+    },
+    onSelectionUpdate({ editor: ed }) {
+      // Track which paragraph index the cursor sits in for scoped AI editing
+      const { $from } = ed.state.selection;
+      let paraIndex = 0;
+      let matchedId: string | null = null;
+      ed.state.doc.forEach((node, offset) => {
+        if (node.type.name === "paragraph") {
+          const start = offset;
+          const end = offset + node.nodeSize;
+          if ($from.pos >= start && $from.pos <= end) {
+            matchedId = `p-${paraIndex}`;
+          }
+          paraIndex += 1;
+        }
+      });
+      if (matchedId) {
+        actions.blockSelected(matchedId);
+      }
+    },
+  });
+
+  // Load assignment from REST API
+  useEffect(() => {
     let active = true;
+    loadedAssignmentIdRef.current = null;
+
     api
       .get<{ assignment: AssignmentDetail }>(`/assignments/${assignmentId}`)
       .then(({ data }) => {
         if (!active) return;
-        actions.activeAssignmentLoaded(data.assignment);
+        const tiptapJson = initialTiptapContent(data.assignment.doc);
+        const syncedBlocks = tiptapJsonToBlocks(tiptapJson);
+        const normalizedDetail: AssignmentDetail = {
+          ...data.assignment,
+          doc: {
+            ...data.assignment.doc,
+            blocks: syncedBlocks,
+            tiptapJson: tiptapJson as Record<string, unknown>,
+          },
+        };
+        actions.activeAssignmentLoaded(normalizedDetail);
         if (data.assignment.doc.headerFooter) {
           setHfDraft({
             headerLeft: data.assignment.doc.headerFooter.headerLeft ?? "",
@@ -182,7 +233,33 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
     };
   }, [assignmentId, actions]);
 
-  // Debounced autosave whenever doc or metadata becomes unsaved
+  // Push initial document into Tiptap once both editor and assignment are ready
+  useEffect(() => {
+    if (!editor || !assignment || assignment.id !== assignmentId) return;
+    if (loadedAssignmentIdRef.current === assignment.id) return;
+    loadedAssignmentIdRef.current = assignment.id;
+    editor.commands.setContent(initialTiptapContent(assignment.doc), {
+      emitUpdate: false,
+    });
+  }, [editor, assignment, assignmentId]);
+
+  // Sync external updates (Sapling Humanizer or Edit with AI) into the live Tiptap editor
+  useEffect(() => {
+    if (!editor || !assignment || externalDocVersion === 0) return;
+    editor.commands.setContent(initialTiptapContent(assignment.doc), {
+      emitUpdate: false,
+    });
+  }, [editor, assignment, externalDocVersion]);
+
+  // Keep Sapling AI sentence-highlight decorations in sync without mutating document content
+  const flaggedSentences = assignment?.latestScan?.flaggedSentences;
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const list = flaggedSentences ?? [];
+    editor.view.dispatch(editor.state.tr.setMeta(aiHighlightPluginKey, list));
+  }, [editor, flaggedSentences]);
+
+  // Debounced autosave
   useEffect(() => {
     if (!assignment || saveState !== "unsaved") return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -217,58 +294,44 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   }
 
   const doc = assignment.doc;
-  const selectedBlock =
-    doc.blocks.find((b) => b.id === selectedBlockId) ?? doc.blocks[0];
-  const flaggedSentences = assignment.latestScan?.flaggedSentences ?? [];
+  const wordCount =
+    editor?.storage.characterCount?.words?.() ?? assignment.wordCount;
 
-  const updateBlock = (blockId: string, patch: Partial<DocBlock>) => {
-    const nextDoc: AssignmentDoc = {
-      ...doc,
-      blocks: doc.blocks.map((b) =>
-        b.id === blockId ? { ...b, ...patch } : b,
-      ),
-    };
-    actions.docChanged(nextDoc, false);
+  const currentStyleValue = editor?.isActive("heading", { level: 1 })
+    ? "h1"
+    : editor?.isActive("heading", { level: 2 })
+      ? "h2"
+      : editor?.isActive("heading", { level: 3 })
+        ? "h3"
+        : editor?.isActive("blockquote")
+          ? "quote"
+          : "paragraph";
+
+  const applyBlockStyle = (val: string) => {
+    if (!editor) return;
+    const chain = editor.chain().focus();
+    if (val === "h1") chain.setHeading({ level: 1 }).run();
+    else if (val === "h2") chain.setHeading({ level: 2 }).run();
+    else if (val === "h3") chain.setHeading({ level: 3 }).run();
+    else if (val === "quote") chain.toggleBlockquote().run();
+    else chain.setParagraph().run();
   };
 
-  const insertBlock = (type: DocBlockType) => {
-    const newBlock: DocBlock =
-      type === "table"
-        ? {
-            id: crypto.randomUUID(),
-            type: "table",
-            text: "",
-            rows: [
-              ["Column 1", "Column 2", "Column 3"],
-              ["Data A", "Data B", "Data C"],
-            ],
-          }
-        : type === "image"
-          ? {
-              id: crypto.randomUUID(),
-              type: "image",
-              text: "Figure 1: Diagram caption",
-              imageAlt: "Inserted figure",
-            }
-          : type === "page_break"
-            ? { id: crypto.randomUUID(), type: "page_break", text: "" }
-            : {
-                id: crypto.randomUUID(),
-                type,
-                text:
-                  type === "heading"
-                    ? "New section heading"
-                    : "New paragraph text…",
-              };
-
-    const idx = doc.blocks.findIndex((b) => b.id === selectedBlockId);
-    const nextBlocks = [...doc.blocks];
-    nextBlocks.splice(idx >= 0 ? idx + 1 : nextBlocks.length, 0, newBlock);
-    actions.docChanged({ ...doc, blocks: nextBlocks }, true);
-    actions.blockSelected(newBlock.id);
-    if (type !== "page_break" && type !== "table") {
-      setEditingBlockId(newBlock.id);
-    }
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !editor) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        editor
+          .chain()
+          .focus()
+          .setImage({ src: reader.result, alt: file.name })
+          .run();
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleScan = async () => {
@@ -295,7 +358,9 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
         {
           prompt: aiPrompt.trim(),
           scope: aiScope,
-          blockId: selectedBlock?.id,
+          blockId:
+            selectedBlockId ??
+            doc.blocks.find((b) => b.type === "paragraph")?.id,
           modelId: aiModelId,
           doc,
         },
@@ -322,10 +387,10 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
     );
   };
 
-  const selectedParagraphNumber =
-    doc.blocks
-      .filter((b) => b.type === "paragraph")
-      .findIndex((b) => b.id === selectedBlock?.id) + 1;
+  const selectedParaNum =
+    selectedBlockId && selectedBlockId.startsWith("p-")
+      ? Number(selectedBlockId.slice(2)) + 1
+      : 1;
 
   const fontClass =
     doc.font === "Source Serif 4" ||
@@ -336,6 +401,14 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleImageUpload}
+        className="hidden"
+      />
+
       {/* Top Bar */}
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5">
         <Button
@@ -380,7 +453,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
         </div>
 
         <span className="hidden font-mono text-xs text-muted-foreground lg:inline">
-          {assignment.wordCount.toLocaleString()}
+          {wordCount.toLocaleString()}
           {assignment.wordTarget
             ? ` / ${assignment.wordTarget.toLocaleString()}`
             : ""}{" "}
@@ -451,17 +524,17 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
         </DropdownMenu>
       </header>
 
-      {/* Main workspace: Document + optional Scan / Humanizer slide-over */}
+      {/* Main workspace: Tiptap Canvas + Slide-over Scan / Humanizer Panel */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background/50 px-3 py-4 sm:px-6">
-          {/* Formatting & Action Toolbar */}
-          <div className="mx-auto mb-4 flex w-full max-w-[780px] flex-wrap items-center gap-1 rounded-xl border border-border bg-card px-2 py-1.5 shadow-xs">
+          {/* Tiptap Formatting & Action Toolbar */}
+          <div className="sticky top-0 z-10 mx-auto mb-4 flex w-full max-w-[780px] flex-wrap items-center gap-1 rounded-xl border border-border bg-card/95 px-2 py-1.5 shadow-xs backdrop-blur-xs">
             <Button
               variant="ghost"
               size="icon"
               className="size-8"
-              disabled={!canUndo}
-              onClick={actions.undoPerformed}
+              disabled={!editor?.can().undo()}
+              onClick={() => editor?.chain().focus().undo().run()}
               aria-label="Undo"
             >
               <Undo2Icon className="size-4" strokeWidth={1.75} />
@@ -470,8 +543,8 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
               variant="ghost"
               size="icon"
               className="size-8"
-              disabled={!canRedo}
-              onClick={actions.redoPerformed}
+              disabled={!editor?.can().redo()}
+              onClick={() => editor?.chain().focus().redo().run()}
               aria-label="Redo"
             >
               <Redo2Icon className="size-4" strokeWidth={1.75} />
@@ -481,28 +554,25 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
 
             <select
               aria-label="Text style"
-              value={selectedBlock?.type ?? "paragraph"}
-              onChange={(e) =>
-                selectedBlock &&
-                updateBlock(selectedBlock.id, {
-                  type: e.target.value as DocBlockType,
-                })
-              }
+              value={currentStyleValue}
+              onChange={(e) => applyBlockStyle(e.target.value)}
               className="h-8 rounded-md bg-transparent px-2 text-xs font-medium outline-none hover:bg-muted"
             >
               <option value="paragraph">Text</option>
-              <option value="title">Title</option>
-              <option value="heading">Heading</option>
-              <option value="bullet">Bullet</option>
-              <option value="numbered">Numbered</option>
+              <option value="h1">Title</option>
+              <option value="h2">Heading</option>
+              <option value="h3">Subheading</option>
+              <option value="quote">Quote</option>
             </select>
 
             <select
               aria-label="Font family"
               value={doc.font}
-              onChange={(e) =>
-                actions.docChanged({ ...doc, font: e.target.value }, true)
-              }
+              onChange={(e) => {
+                const font = e.target.value;
+                actions.docChanged({ ...doc, font }, false);
+                editor?.chain().focus().setFontFamily(font).run();
+              }}
               className="hidden h-8 rounded-md bg-transparent px-2 text-xs font-medium outline-none hover:bg-muted sm:inline-block"
             >
               <option value="Source Serif 4">Source Serif 4</option>
@@ -514,15 +584,14 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
             <select
               aria-label="Font size"
               value={doc.fontSize}
-              onChange={(e) =>
-                actions.docChanged(
-                  { ...doc, fontSize: Number(e.target.value) },
-                  true,
-                )
-              }
+              onChange={(e) => {
+                const size = Number(e.target.value);
+                actions.docChanged({ ...doc, fontSize: size }, false);
+                editor?.chain().focus().setFontSize(`${size}pt`).run();
+              }}
               className="hidden h-8 rounded-md bg-transparent px-1.5 text-xs font-medium outline-none hover:bg-muted md:inline-block"
             >
-              {[10, 11, 12, 13, 14].map((sz) => (
+              {[10, 11, 12, 13, 14, 16].map((sz) => (
                 <option key={sz} value={sz}>
                   {sz}
                 </option>
@@ -532,39 +601,28 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
             <span className="mx-1 hidden h-4 w-px bg-border sm:inline-block" />
 
             <Button
-              variant={selectedBlock?.bold ? "secondary" : "ghost"}
+              variant={editor?.isActive("bold") ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
-              onClick={() =>
-                selectedBlock &&
-                updateBlock(selectedBlock.id, { bold: !selectedBlock.bold })
-              }
+              onClick={() => editor?.chain().focus().toggleBold().run()}
               aria-label="Bold"
             >
               <BoldIcon className="size-3.5" strokeWidth={2} />
             </Button>
             <Button
-              variant={selectedBlock?.italic ? "secondary" : "ghost"}
+              variant={editor?.isActive("italic") ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
-              onClick={() =>
-                selectedBlock &&
-                updateBlock(selectedBlock.id, { italic: !selectedBlock.italic })
-              }
+              onClick={() => editor?.chain().focus().toggleItalic().run()}
               aria-label="Italic"
             >
               <ItalicIcon className="size-3.5" strokeWidth={2} />
             </Button>
             <Button
-              variant={selectedBlock?.underline ? "secondary" : "ghost"}
+              variant={editor?.isActive("underline") ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
-              onClick={() =>
-                selectedBlock &&
-                updateBlock(selectedBlock.id, {
-                  underline: !selectedBlock.underline,
-                })
-              }
+              onClick={() => editor?.chain().focus().toggleUnderline().run()}
               aria-label="Underline"
             >
               <UnderlineIcon className="size-3.5" strokeWidth={2} />
@@ -583,12 +641,14 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                 <Button
                   key={align}
                   variant={
-                    selectedBlock?.align === align ? "secondary" : "ghost"
+                    editor?.isActive({ textAlign: align })
+                      ? "secondary"
+                      : "ghost"
                   }
                   size="icon"
                   className="size-8"
                   onClick={() =>
-                    selectedBlock && updateBlock(selectedBlock.id, { align })
+                    editor?.chain().focus().setTextAlign(align).run()
                   }
                   aria-label={`Align ${align}`}
                 >
@@ -596,19 +656,23 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                 </Button>
               ))}
               <Button
-                variant="ghost"
+                variant={editor?.isActive("bulletList") ? "secondary" : "ghost"}
                 size="icon"
                 className="size-8"
-                onClick={() => insertBlock("bullet")}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
                 aria-label="Bullet list"
               >
                 <ListIcon className="size-3.5" strokeWidth={1.75} />
               </Button>
               <Button
-                variant="ghost"
+                variant={
+                  editor?.isActive("orderedList") ? "secondary" : "ghost"
+                }
                 size="icon"
                 className="size-8"
-                onClick={() => insertBlock("numbered")}
+                onClick={() =>
+                  editor?.chain().focus().toggleOrderedList().run()
+                }
                 aria-label="Numbered list"
               >
                 <ListOrderedIcon className="size-3.5" strokeWidth={1.75} />
@@ -655,21 +719,42 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem onClick={() => insertBlock("heading")}>
+                <DropdownMenuItem
+                  onClick={() =>
+                    editor
+                      ?.chain()
+                      .focus()
+                      .insertContent({
+                        type: "heading",
+                        attrs: { level: 2 },
+                        content: [{ type: "text", text: "New section" }],
+                      })
+                      .run()
+                  }
+                >
                   Section heading
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => insertBlock("paragraph")}>
-                  Paragraph
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => insertBlock("table")}>
+                <DropdownMenuItem
+                  onClick={() =>
+                    editor
+                      ?.chain()
+                      .focus()
+                      .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                      .run()
+                  }
+                >
                   <TableIcon className="size-3.5" />
-                  Table
+                  Table (3×3)
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => insertBlock("image")}>
+                <DropdownMenuItem
+                  onClick={() => imageInputRef.current?.click()}
+                >
                   <ImageIcon className="size-3.5" />
-                  Figure placeholder
+                  Image
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => insertBlock("page_break")}>
+                <DropdownMenuItem
+                  onClick={() => editor?.chain().focus().setPageBreak().run()}
+                >
                   Page break
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setHeaderFooterOpen(true)}>
@@ -679,12 +764,13 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
             </DropdownMenu>
           </div>
 
-          {/* Paper Canvas */}
+          {/* Paper Canvas hosting live Tiptap EditorContent */}
           <div
             className={cn(
               "mx-auto mb-28 min-h-[760px] w-full max-w-[780px] rounded-xl border border-border bg-card px-6 py-10 shadow-xs sm:px-14 sm:py-12",
               fontClass,
             )}
+            style={{ fontSize: `${Math.max(13, doc.fontSize + 4)}px` }}
           >
             {doc.headerFooter &&
               (doc.headerFooter.headerLeft || doc.headerFooter.headerRight) && (
@@ -703,140 +789,15 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
               className="mb-6 w-full bg-transparent font-sans text-xs text-muted-foreground outline-none"
             />
 
-            <div className="flex flex-col gap-5">
-              {doc.blocks.map((block) => {
-                const isSelected = block.id === selectedBlockId;
-                const isEditing = editingBlockId === block.id;
+            <EditorContent editor={editor} />
 
-                if (block.type === "page_break") {
-                  return (
-                    <div
-                      key={block.id}
-                      onClick={() => actions.blockSelected(block.id)}
-                      className="my-2 flex items-center gap-3 text-xs text-muted-foreground"
-                    >
-                      <span className="h-px flex-1 border-t border-dashed border-border" />
-                      Page break
-                      <span className="h-px flex-1 border-t border-dashed border-border" />
-                    </div>
-                  );
-                }
-
-                if (block.type === "table") {
-                  return (
-                    <div
-                      key={block.id}
-                      onClick={() => actions.blockSelected(block.id)}
-                      className="overflow-x-auto rounded-md border border-border font-sans text-xs"
-                    >
-                      <table className="w-full border-collapse">
-                        <tbody>
-                          {(block.rows ?? []).map((row, rIdx) => (
-                            <tr
-                              key={rIdx}
-                              className="border-t border-border first:border-t-0"
-                            >
-                              {row.map((cell, cIdx) => (
-                                <td
-                                  key={cIdx}
-                                  className="border-r border-border p-2 last:border-r-0"
-                                >
-                                  <input
-                                    value={cell}
-                                    onChange={(e) => {
-                                      const nextRows = (block.rows ?? []).map(
-                                        (r, ri) =>
-                                          ri === rIdx
-                                            ? r.map((c, ci) =>
-                                                ci === cIdx
-                                                  ? e.target.value
-                                                  : c,
-                                              )
-                                            : r,
-                                      );
-                                      updateBlock(block.id, { rows: nextRows });
-                                    }}
-                                    className="w-full bg-transparent outline-none"
-                                  />
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                }
-
-                const textStyles = cn(
-                  "w-full rounded-md px-1 py-0.5 transition-colors",
-                  block.align === "center" && "text-center",
-                  block.align === "right" && "text-right",
-                  block.bold && "font-bold",
-                  block.italic && "italic",
-                  block.underline && "underline",
-                  block.type === "title" &&
-                    "text-[26px] leading-[1.25] font-bold tracking-tight",
-                  block.type === "heading" &&
-                    "mt-2 text-[17px] leading-snug font-semibold",
-                  block.type === "paragraph" && "text-[15px] leading-[1.85]",
-                  block.type === "bullet" &&
-                    "pl-5 text-[15px] leading-[1.75] before:mr-2 before:content-['•']",
-                  block.type === "numbered" &&
-                    "pl-5 text-[15px] leading-[1.75]",
-                  isSelected && !isEditing && "bg-muted/30",
-                );
-
-                return (
-                  <div
-                    key={block.id}
-                    onClick={() => {
-                      actions.blockSelected(block.id);
-                      setEditingBlockId(block.id);
-                    }}
-                    className="group relative"
-                  >
-                    {isEditing ? (
-                      <textarea
-                        autoFocus
-                        rows={Math.max(
-                          2,
-                          Math.ceil((block.text.length || 40) / 72),
-                        )}
-                        value={block.text}
-                        onChange={(e) =>
-                          updateBlock(block.id, { text: e.target.value })
-                        }
-                        onBlur={() => setEditingBlockId(null)}
-                        className={cn(
-                          textStyles,
-                          "resize-none bg-muted/40 outline-none ring-1 ring-ring/40",
-                        )}
-                      />
-                    ) : (
-                      <div className={cn(textStyles, "cursor-text")}>
-                        {block.type === "paragraph" ? (
-                          <HighlightedText
-                            text={block.text || "Click to write…"}
-                            flagged={flaggedSentences}
-                          />
-                        ) : (
-                          block.text || "Click to edit…"
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() => insertBlock("paragraph")}
-                className="mt-2 self-start rounded-md px-2 py-1 font-sans text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                + Add paragraph
-              </button>
-            </div>
+            {doc.headerFooter &&
+              (doc.headerFooter.footerLeft || doc.headerFooter.footerRight) && (
+                <div className="mt-10 flex justify-between border-t border-border/60 pt-2 font-sans text-[11px] text-muted-foreground">
+                  <span>{doc.headerFooter.footerLeft}</span>
+                  <span>{doc.headerFooter.footerRight}</span>
+                </div>
+              )}
           </div>
 
           {/* Floating Edit with AI Card (Figcraft 02h) */}
@@ -885,9 +846,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                       : "text-muted-foreground hover:bg-muted/50",
                   )}
                 >
-                  {selectedParagraphNumber > 0
-                    ? `Paragraph ${selectedParagraphNumber} selected`
-                    : "Selected block"}
+                  Paragraph {selectedParaNum} selected
                 </button>
               </div>
 
@@ -1028,7 +987,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
                       startNumber: 1,
                     },
                   },
-                  true,
+                  false,
                 );
                 setHeaderFooterOpen(false);
               }}
