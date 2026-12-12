@@ -69,9 +69,17 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
 
   const updatedBlocks = [];
   let lastEngine = "sapling-humanize";
+  let paraIdx = 0;
 
   for (const block of currentDoc.blocks) {
-    if (targetSet.has(block.id) && block.text.trim().length > 0) {
+    const isPara = block.type === "paragraph";
+    const syntheticId = isPara ? `p-${paraIdx}` : block.id;
+    if (isPara) paraIdx += 1;
+
+    if (
+      (targetSet.has(block.id) || targetSet.has(syntheticId)) &&
+      block.text.trim().length > 0
+    ) {
       const result = await humanizeWithSapling(block.text, {
         tone: parsed.data.tone,
         strength: parsed.data.strength,
@@ -79,14 +87,14 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
       });
       lastEngine = result.engine;
       passages.push({
-        blockId: block.id,
+        blockId: syntheticId,
         original: block.text,
         rewritten: result.rewritten,
         engine: result.engine,
       });
-      updatedBlocks.push({ ...block, text: result.rewritten });
+      updatedBlocks.push({ ...block, id: syntheticId, text: result.rewritten });
     } else {
-      updatedBlocks.push(block);
+      updatedBlocks.push(isPara ? { ...block, id: syntheticId } : block);
     }
   }
 

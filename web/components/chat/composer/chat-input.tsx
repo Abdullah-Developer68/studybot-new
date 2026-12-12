@@ -58,6 +58,95 @@ import {
   skillOptionDomId,
 } from "./skills-menu";
 
+// Runs outside component lifecycle so navigating from /chat to /chat/[id] never aborts the stream
+async function streamReplyToStore(params: {
+  chatId: string;
+  text: string;
+  modelId: string;
+  modelCost: number;
+  skillId: string | null;
+  templateId: string | null;
+  fileIds: string[];
+  webSearch: boolean;
+  conversationActions: ReturnType<typeof useConversationActions>;
+  threadsActions: ReturnType<typeof useThreadsActions>;
+  userActions: ReturnType<typeof useUserActions>;
+}) {
+  const {
+    chatId,
+    text,
+    modelId,
+    modelCost,
+    skillId,
+    templateId,
+    fileIds,
+    webSearch,
+    conversationActions,
+    threadsActions,
+    userActions,
+  } = params;
+
+  try {
+    const res = await fetch(`/api/chats/${chatId}/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text,
+        modelId,
+        skillId,
+        templateId,
+        fileIds,
+        webSearch,
+      }),
+    });
+
+    if (!res.ok || !res.body) {
+      throw new Error(`Request failed (${res.status})`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let streamed = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      if (chunk) {
+        streamed += chunk;
+        if (!streamed.startsWith("__STUDYBOT_ERROR__:")) {
+          conversationActions.streamChunkAppended(chunk);
+        }
+      }
+    }
+
+    if (streamed.startsWith("__STUDYBOT_ERROR__:")) {
+      conversationActions.streamFailed(
+        streamed.replace("__STUDYBOT_ERROR__:", "").trim(),
+      );
+      return;
+    }
+
+    userActions.creditsSpent(modelCost);
+
+    const { data } = await api.get<{ conversation: Conversation }>(
+      `/chats/${chatId}`,
+    );
+    conversationActions.streamCompleted(data.conversation);
+    threadsActions.threadUpdated({
+      id: data.conversation.id,
+      title: data.conversation.title,
+      course: data.conversation.course,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : "Failed to get a response. Please try again.";
+    conversationActions.streamFailed(msg);
+  }
+}
+
 export function ChatInput({ className }: { className?: string }) {
   const router = useRouter();
   const activeChatId = useActiveChatId();
@@ -128,85 +217,61 @@ export function ChatInput({ className }: { className?: string }) {
 
     actions.composerCleared();
 
-    let targetChatId = activeChatId;
-    if (!targetChatId) {
-      const initialTitle = promptText.slice(0, 60);
-      const { data } = await api.post<{ chat: Thread }>("/chats", {
-        title: initialTitle,
-      });
-      targetChatId = data.chat.id;
-      threadsActions.threadCreated(data.chat);
-      conversationActions.conversationLoaded({
-        id: data.chat.id,
-        title: data.chat.title,
-        course: data.chat.course ?? null,
-        contextUsed: 6,
-        messages: [],
-      });
-      router.push(`/chat/${targetChatId}`);
-    }
-
-    conversationActions.userMessageAppended({
-      id: `temp-${Date.now()}`,
-      role: "user",
-      text: promptText,
-      attachments: filesToSend,
-      skill: skillToUse
-        ? {
-            id: skillToUse.id,
-            name: skillToUse.name,
-            command: skillToUse.command,
-          }
-        : null,
-      templateName: templateToUse?.name ?? null,
-    });
-
-    conversationActions.streamStarted();
     try {
-      const res = await fetch(`/api/chats/${targetChatId}/stream`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: promptText,
-          modelId: selectedModel.id,
-          skillId: skillToUse?.id ?? null,
-          templateId: templateToUse?.id ?? null,
-          fileIds: filesToSend.map((f) => f.id),
-          webSearch,
-        }),
-      });
+      let targetChatId = activeChatId;
+      const optimisticUserMessage = {
+        id: `temp-${Date.now()}`,
+        role: "user" as const,
+        text: promptText,
+        attachments: filesToSend,
+        skill: skillToUse
+          ? {
+              id: skillToUse.id,
+              name: skillToUse.name,
+              command: skillToUse.command,
+            }
+          : null,
+        templateName: templateToUse?.name ?? null,
+      };
 
-      if (!res.ok || !res.body) {
-        throw new Error("Stream request failed");
+      if (!targetChatId) {
+        const initialTitle = promptText.slice(0, 60);
+        const { data } = await api.post<{ chat: Thread }>("/chats", {
+          title: initialTitle,
+        });
+        targetChatId = data.chat.id;
+        threadsActions.threadCreated(data.chat);
+        // Populate conversation + mark streamingChatId BEFORE navigating so Conversation keeps it
+        conversationActions.conversationLoaded({
+          id: data.chat.id,
+          title: data.chat.title,
+          course: data.chat.course ?? null,
+          contextUsed: 6,
+          messages: [optimisticUserMessage],
+        });
+        conversationActions.streamStarted(targetChatId);
+        router.push(`/chat/${targetChatId}`);
+      } else {
+        conversationActions.userMessageAppended(optimisticUserMessage);
+        conversationActions.streamStarted(targetChatId);
       }
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        conversationActions.streamChunkAppended(
-          decoder.decode(value, { stream: true }),
-        );
-      }
-
-      conversationActions.streamFinished();
-      userActions.creditsSpent(selectedModel.cost);
-
-      // Refresh persisted messages (including any generated interactive quiz)
-      const { data } = await api.get<{ conversation: Conversation }>(
-        `/chats/${targetChatId}`,
-      );
-      conversationActions.conversationLoaded(data.conversation);
-      threadsActions.threadUpdated({
-        id: data.conversation.id,
-        title: data.conversation.title,
-        course: data.conversation.course,
-        updatedAt: new Date().toISOString(),
+      void streamReplyToStore({
+        chatId: targetChatId,
+        text: promptText,
+        modelId: selectedModel.id,
+        modelCost: selectedModel.cost,
+        skillId: skillToUse?.id ?? null,
+        templateId: templateToUse?.id ?? null,
+        fileIds: filesToSend.map((f) => f.id),
+        webSearch,
+        conversationActions,
+        threadsActions,
+        userActions,
       });
     } catch {
       conversationActions.streamFailed(
-        "Failed to get a response. Please check your connection and try again.",
+        "Could not start the chat. Please check your session and try again.",
       );
     }
   };

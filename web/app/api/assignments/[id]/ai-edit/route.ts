@@ -1,12 +1,11 @@
 import type { JSONContent } from "@tiptap/react";
-import { generateText } from "ai";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle";
 import { assignments, creditLedger } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import { docToPlainText, markdownToBlocks } from "@/lib/document";
-import { getOpenRouter, resolveOpenRouterModelId } from "@/lib/openrouter";
+import { generateTextWithFallback } from "@/lib/openrouter";
 import {
   applyRewrittenBlocksToTiptap,
   blocksToTiptapJson,
@@ -52,15 +51,14 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
 
   const currentDoc: AssignmentDoc =
     parsed.data.doc ?? (assignment.doc as AssignmentDoc);
-  const openrouter = getOpenRouter();
-  const model = openrouter(
-    resolveOpenRouterModelId(parsed.data.modelId ?? "gpt-6-luna"),
-  );
+  const modelId = parsed.data.modelId ?? "gpt-6-luna";
 
   let nextDoc: AssignmentDoc = currentDoc;
 
   if (parsed.data.scope === "block" && parsed.data.blockId) {
-    const target = currentDoc.blocks.find((b) => b.id === parsed.data.blockId);
+    const target =
+      currentDoc.blocks.find((b) => b.id === parsed.data.blockId) ??
+      currentDoc.blocks.find((b) => b.type === "paragraph");
     if (!target) {
       return Response.json(
         {
@@ -70,8 +68,8 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
       );
     }
 
-    const { text: edited } = await generateText({
-      model,
+    const edited = await generateTextWithFallback({
+      modelId,
       system:
         "You are an academic writing assistant. Edit ONLY the given paragraph according to the student's instruction. Return ONLY the revised paragraph text with no extra commentary.",
       prompt: `Instruction: ${parsed.data.prompt}\n\nParagraph:\n${target.text}`,
@@ -93,8 +91,8 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     };
   } else {
     const plain = docToPlainText(currentDoc);
-    const { text: editedMd } = await generateText({
-      model,
+    const editedMd = await generateTextWithFallback({
+      modelId,
       system:
         "You are an academic writing assistant. Revise or expand the assignment according to the student's instruction. Use simple Markdown (# Title, ## Headings, normal paragraphs). Return ONLY the updated document markdown.",
       prompt: `Instruction: ${parsed.data.prompt}\n\nCurrent document:\n${plain}`,

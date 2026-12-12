@@ -1,6 +1,5 @@
 import "server-only";
-import { generateText } from "ai";
-import { getOpenRouter, resolveOpenRouterModelId } from "@/lib/openrouter";
+import { generateTextWithFallback } from "@/lib/openrouter";
 import type {
   DocBlock,
   ParagraphScanResult,
@@ -164,7 +163,7 @@ export async function detectAiWithSapling(
         matched.sort((a, b) => b.score - a.score)[0]?.sentence ??
         block.text.slice(0, 140);
       return {
-        blockId: block.id,
+        blockId: block.id.startsWith("p-") ? block.id : `p-${idx}`,
         index: idx + 1,
         preview: worstSentence,
         aiPct: pct,
@@ -318,8 +317,7 @@ export async function humanizeWithSapling(
     // Fall through to OpenRouter rewrite
   }
 
-  // 3. Fallback to OpenRouter low-cost rewrite so the feature always succeeds
-  const openrouter = getOpenRouter();
+  // 3. Fallback to OpenRouter free-tier rewrite so the feature always succeeds
   const strengthPrompt =
     options.strength === "more_human"
       ? "Substantially vary sentence length and structure while sounding like a natural university student."
@@ -327,8 +325,8 @@ export async function humanizeWithSapling(
         ? "Make light, natural edits to remove stiff robotic phrasing while keeping precision."
         : "Rewrite smoothly for natural human flow and varied rhythm without losing meaning.";
 
-  const { text: rewritten } = await generateText({
-    model: openrouter(resolveOpenRouterModelId("gemini-3-8-flash")),
+  const rewritten = await generateTextWithFallback({
+    modelId: "openrouter/free",
     system: `You are an academic editor rewriting passages to sound naturally written by a human student.
 Tone: ${options.tone}.
 Style rule: ${strengthPrompt}

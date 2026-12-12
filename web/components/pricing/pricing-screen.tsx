@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckIcon, GraduationCapIcon, XIcon } from "lucide-react";
@@ -9,8 +9,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import type { BillingInterval, PlanTier } from "@/types/user";
-import { useUser, useUserActions } from "@/zustand/stores/user-store";
+import type {
+  BillingInterval,
+  PlanTier,
+  User,
+  UserSettingsData,
+} from "@/types/user";
+import {
+  useIsWorkspaceHydrated,
+  useUser,
+  useUserActions,
+} from "@/zustand/stores/user-store";
 
 const PLANS: Array<{
   tier: PlanTier;
@@ -88,9 +97,28 @@ const COMPARE_ROWS = [
 export function PricingScreen() {
   const router = useRouter();
   const user = useUser();
-  const { planChanged } = useUserActions();
+  const hydrated = useIsWorkspaceHydrated();
+  const { planChanged, workspaceHydrated } = useUserActions();
   const [interval, setInterval] = useState<BillingInterval>("year");
   const [switching, setSwitching] = useState<PlanTier | null>(null);
+
+  useEffect(() => {
+    if (hydrated) return;
+    let active = true;
+    api
+      .get<{ user: User; settings: UserSettingsData }>("/bootstrap")
+      .then(({ data }) => {
+        if (active && data.user) {
+          workspaceHydrated(data.user, data.settings);
+        }
+      })
+      .catch(() => {
+        // Signed-out visitors stay on public pricing view
+      });
+    return () => {
+      active = false;
+    };
+  }, [hydrated, workspaceHydrated]);
 
   const selectPlan = async (tier: PlanTier) => {
     if (!user.id) {

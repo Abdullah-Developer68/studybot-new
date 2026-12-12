@@ -1,4 +1,4 @@
-import { generateText, streamText } from "ai";
+import { streamText } from "ai";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle";
@@ -14,7 +14,11 @@ import {
   templates,
 } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
-import { getOpenRouter, resolveOpenRouterModelId } from "@/lib/openrouter";
+import {
+  buildCandidateModels,
+  generateTextWithFallback,
+  getOpenRouter,
+} from "@/lib/openrouter";
 
 type RouteCtx = { params: Promise<{ chatId: string }> };
 
@@ -73,7 +77,6 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     regenerate = false,
   } = parsed.data;
 
-  // Load optional skill, template, and attached files
   const [skillRow, templateRow, attachedFiles, modelRow] = await Promise.all([
     skillId
       ? db
@@ -105,7 +108,6 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
       .then((r) => r[0] ?? null),
   ]);
 
-  // Persist user message unless regenerating
   if (!regenerate) {
     const userParts: Array<Record<string, unknown>> = [{ type: "text", text }];
     if (templateRow) {
@@ -141,7 +143,6 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
         );
     }
 
-    // Auto-title chat on its first message
     if (chat.title === "New chat") {
       const cleanTitle = text.replace(/\s+/g, " ").trim().slice(0, 60);
       const detectedCourse = extractCourseCode(text);
@@ -155,7 +156,6 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     }
   }
 
-  // Load recent conversation history for context
   const historyRows = await db
     .select()
     .from(messages)
@@ -176,7 +176,6 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     };
   });
 
-  // Build system prompt combining StudyBot identity, active skill, template, and uploaded files
   const systemParts = [
     "You are StudyBot, a concise, accurate AI study assistant for university students. Use clear Markdown with tables and fenced code blocks when helpful.",
   ];
@@ -202,7 +201,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   }
 
   const openrouter = getOpenRouter();
-  const resolvedModel = resolveOpenRouterModelId(
+  const candidates = buildCandidateModels(
     modelRow?.openrouterId || modelId,
     webSearch,
   );
@@ -210,22 +209,26 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
 
   // Interactive Quiz Mode when the prompt explicitly asks for a quiz
   if (QUIZ_INTENT_RE.test(text)) {
-    const { text: rawJson } = await generateText({
-      model: openrouter(
-        resolveOpenRouterModelId(modelRow?.openrouterId || modelId, false),
-      ),
-      system: `${systemParts.join("\n\n")}\n\nGenerate a multiple-choice study quiz as STRICT JSON with no markdown fences, matching this exact shape:\n{"intro":"short friendly intro sentence","title":"short quiz title","questions":[{"prompt":"question text","options":["opt A","opt B","opt C","opt D"],"correctIndex":0,"explanation":"short clear explanation"}]}\nInclude 4 to 6 high-quality questions.`,
-      prompt: text,
-      maxOutputTokens: 1600,
-    });
-
     try {
+      const rawJson = await generateTextWithFallback({
+        modelId: modelRow?.openrouterId || modelId,
+        system: `${systemParts.join("\n\n")}\n\nGenerate a multiple-choice study quiz as STRICT JSON with no markdown fences, matching this exact shape:\n{"intro":"short friendly intro sentence","title":"short quiz title","questions":[{"prompt":"question text","options":["opt A","opt B","opt C","opt D"],"correctIndex":0,"explanation":"short clear explanation"}]}\nInclude 4 high-quality questions.`,
+        prompt: text,
+        maxOutputTokens: 1600,
+      });
+
       const cleaned = rawJson
         .replace(/^```json\s*/i, "")
         .replace(/^```\s*/i, "")
         .replace(/```\s*$/i, "")
         .trim();
-      const quizObj = JSON.parse(cleaned) as {
+      const firstBrace = cleaned.indexOf("{");
+      const lastBrace = cleaned.lastIndexOf("}");
+      const jsonSlice =
+        firstBrace >= 0 && lastBrace > firstBrace
+          ? cleaned.slice(firstBrace, lastBrace + 1)
+          : cleaned;
+      const quizObj = JSON.parse(jsonSlice) as {
         intro?: string;
         title?: string;
         questions?: Array<{
@@ -286,18 +289,15 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
         });
       }
     } catch {
-      // Fall through to normal text stream if JSON parsing fails
+      // Fall through to standard text streaming
     }
   }
 
-  // Standard streaming response via OpenRouter with automatic free-router fallback
+  // Standard streaming response via OpenRouter with multi-model fallback
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       let fullReply = "";
-      const candidates = Array.from(
-        new Set([resolvedModel, "openrouter/free"]),
-      );
       let succeeded = false;
 
       for (const candidate of candidates) {
@@ -318,7 +318,26 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
             break;
           }
         } catch {
-          // Try next fallback model if current provider errors or rate-limits
+          // Try next fallback model if provider rate-limits or errors
+        }
+      }
+
+      // Final non-streaming fallback if every streaming attempt returned empty
+      if (!succeeded) {
+        try {
+          const fallbackText = await generateTextWithFallback({
+            modelId: modelRow?.openrouterId || modelId,
+            system: systemParts.join("\n\n"),
+            messages: conversationMessages,
+            maxOutputTokens: 1600,
+          });
+          if (fallbackText) {
+            fullReply = fallbackText;
+            succeeded = true;
+            controller.enqueue(encoder.encode(fallbackText));
+          }
+        } catch {
+          // Handled below
         }
       }
 
@@ -347,9 +366,9 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
           .set({ updatedAt: new Date() })
           .where(eq(chats.id, chat.id));
       } else {
-        const fallbackNotice =
-          "I couldn't reach the model provider right now. Please try again in a moment.";
-        controller.enqueue(encoder.encode(fallbackNotice));
+        const notice =
+          "__STUDYBOT_ERROR__:I couldn't reach OpenRouter right now (upstream free models may be temporarily rate-limited). Please try again in a moment.";
+        controller.enqueue(encoder.encode(notice));
       }
       controller.close();
     },

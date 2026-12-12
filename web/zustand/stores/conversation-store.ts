@@ -6,6 +6,7 @@ type ConversationStore = {
   conversation: Conversation | null;
   isLoading: boolean;
   isStreaming: boolean;
+  streamingChatId: string | null;
   streamingText: string;
   error: string | null;
   actions: {
@@ -13,8 +14,9 @@ type ConversationStore = {
     conversationLoaded: (conversation: Conversation) => void;
     conversationCleared: () => void;
     userMessageAppended: (message: Message) => void;
-    streamStarted: () => void;
+    streamStarted: (chatId: string) => void;
     streamChunkAppended: (chunk: string) => void;
+    streamCompleted: (conversation: Conversation) => void;
     streamFinished: () => void;
     streamFailed: (error: string) => void;
     messageFeedbackUpdated: (
@@ -35,6 +37,7 @@ const useConversationStore = create<ConversationStore>()((set) => ({
   conversation: null,
   isLoading: false,
   isStreaming: false,
+  streamingChatId: null,
   streamingText: "",
   error: null,
   actions: {
@@ -46,6 +49,7 @@ const useConversationStore = create<ConversationStore>()((set) => ({
         conversation: null,
         isLoading: false,
         isStreaming: false,
+        streamingChatId: null,
         streamingText: "",
         error: null,
       }),
@@ -60,13 +64,33 @@ const useConversationStore = create<ConversationStore>()((set) => ({
             }
           : s,
       ),
-    streamStarted: () =>
-      set({ isStreaming: true, streamingText: "", error: null }),
+    streamStarted: (chatId) =>
+      set({
+        isStreaming: true,
+        streamingChatId: chatId,
+        streamingText: "",
+        error: null,
+      }),
     streamChunkAppended: (chunk) =>
       set((s) => ({ streamingText: s.streamingText + chunk })),
-    streamFinished: () => set({ isStreaming: false, streamingText: "" }),
+    streamCompleted: (conversation) =>
+      set({
+        conversation,
+        isLoading: false,
+        isStreaming: false,
+        streamingChatId: null,
+        streamingText: "",
+        error: null,
+      }),
+    streamFinished: () =>
+      set({ isStreaming: false, streamingChatId: null, streamingText: "" }),
     streamFailed: (error) =>
-      set({ isStreaming: false, streamingText: "", error }),
+      set({
+        isStreaming: false,
+        streamingChatId: null,
+        streamingText: "",
+        error,
+      }),
     messageFeedbackUpdated: (messageId, feedback) =>
       set((s) =>
         s.conversation
@@ -110,6 +134,10 @@ export const useIsConversationLoading = () =>
   useConversationStore((s) => s.isLoading);
 
 export const useIsStreaming = () => useConversationStore((s) => s.isStreaming);
+export const useStreamingChatId = () =>
+  useConversationStore((s) => s.streamingChatId);
+export const getStreamingChatId = () =>
+  useConversationStore.getState().streamingChatId;
 export const useStreamingText = () =>
   useConversationStore((s) => s.streamingText);
 export const useConversationError = () => useConversationStore((s) => s.error);

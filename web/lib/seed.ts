@@ -37,7 +37,7 @@ const SEED_MODELS = [
     provider: "anthropic",
     name: "Claude Sonnet 5.5",
     description: "Careful writing, coding and long feedback",
-    openrouterId: "google/gemma-4-31b-it:free",
+    openrouterId: "nvidia/nemotron-3.5-super-vl:free",
     costTier: 2,
     minPlan: "free" as const,
     capabilities: ["images", "reasoning"],
@@ -59,7 +59,7 @@ const SEED_MODELS = [
     provider: "gemini",
     name: "Gemini 3.8 Flash",
     description: "Reads long PDFs and full slide decks fast",
-    openrouterId: "google/gemma-4-26b-a4b-it:free",
+    openrouterId: "nvidia/nemotron-3.5-lightning:free",
     costTier: 1,
     minPlan: "free" as const,
     capabilities: ["images", "reasoning", "web"],
@@ -92,7 +92,7 @@ const SEED_MODELS = [
     provider: "grok",
     name: "Grok 5",
     description: "Live web knowledge for current-events essays",
-    openrouterId: "meta/muse-ember-1.1:free",
+    openrouterId: "openrouter/free",
     costTier: 3,
     minPlan: "max" as const,
     capabilities: ["web"],
@@ -622,8 +622,11 @@ export async function ensureSystemSeeded() {
   systemSeeded = true;
 }
 
+const seededUsers = new Set<string>();
+
 // Seeds realistic starter chats, quiz, assignments, and favourites for a newly initialized user
 export async function ensureUserWorkspaceSeeded(userId: string) {
+  if (seededUsers.has(userId)) return;
   await ensureSystemSeeded();
 
   const existingChats = await db
@@ -1058,4 +1061,6 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
       reason: "monthly_grant",
     });
   }
+
+  seededUsers.add(userId);
 }

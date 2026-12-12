@@ -1,17 +1,22 @@
 import "server-only";
+import { generateText } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
-// Uses OpenRouter's free router and free-tier models by default so $0 keys work out of the box
-export const FREE_FALLBACK_MODEL = "openrouter/free";
+// Live free-tier OpenRouter models that work reliably on $0 keys
+export const FREE_FALLBACK_MODELS = [
+  "openrouter/free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+];
 
 const MODEL_MAP: Record<string, string> = {
   "gpt-6-luna": "openrouter/free",
-  "claude-sonnet-5-5": "google/gemma-4-31b-it:free",
+  "claude-sonnet-5-5": "nvidia/nemotron-3.5-super-vl:free",
   "claude-opus-5-5": "nvidia/nemotron-3-ultra-550b-a55b:free",
-  "gemini-3-8-flash": "google/gemma-4-26b-a4b-it:free",
+  "gemini-3-8-flash": "nvidia/nemotron-3.5-lightning:free",
   "gemini-3-5-flash-lite": "nvidia/nemotron-3.5-lightning:free",
-  "deepseek-v4": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-  "grok-5": "meta/muse-ember-1.1:free",
+  "deepseek-v4": "openrouter/free",
+  "grok-5": "openrouter/free",
 };
 
 export function getOpenRouter() {
@@ -29,7 +34,7 @@ export function resolveOpenRouterModelId(
 ) {
   const base =
     (modelId && MODEL_MAP[modelId]) ||
-    (modelId && modelId.includes("/") ? modelId : FREE_FALLBACK_MODEL);
+    (modelId && modelId.includes("/") ? modelId : FREE_FALLBACK_MODELS[0]);
   if (
     webSearch &&
     !base.endsWith(":online") &&
@@ -39,4 +44,50 @@ export function resolveOpenRouterModelId(
     return `${base}:online`;
   }
   return base;
+}
+
+export function buildCandidateModels(
+  modelId: string | null | undefined,
+  webSearch = false,
+) {
+  const primary = resolveOpenRouterModelId(modelId, webSearch);
+  return Array.from(new Set([primary, ...FREE_FALLBACK_MODELS]));
+}
+
+// Calls generateText across fallback models so upstream 429/502 errors never break features
+export async function generateTextWithFallback(params: {
+  modelId?: string | null;
+  system: string;
+  prompt?: string;
+  messages?: Array<{ role: "user" | "assistant"; content: string }>;
+  maxOutputTokens?: number;
+}) {
+  const openrouter = getOpenRouter();
+  const candidates = buildCandidateModels(params.modelId, false);
+  let lastError: unknown = null;
+
+  for (const candidate of candidates) {
+    try {
+      const result = params.messages
+        ? await generateText({
+            model: openrouter(candidate),
+            system: params.system,
+            messages: params.messages,
+            maxOutputTokens: params.maxOutputTokens ?? 1400,
+          })
+        : await generateText({
+            model: openrouter(candidate),
+            system: params.system,
+            prompt: params.prompt ?? "",
+            maxOutputTokens: params.maxOutputTokens ?? 1400,
+          });
+      if (result.text.trim().length > 0) {
+        return result.text.trim();
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError ?? new Error("All OpenRouter models failed to respond");
 }

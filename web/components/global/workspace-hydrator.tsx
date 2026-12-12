@@ -44,6 +44,20 @@ type BootstrapResponse = {
   assignments: AssignmentSummary[];
 };
 
+let bootstrapInFlight: Promise<BootstrapResponse> | null = null;
+
+function fetchBootstrapOnce() {
+  if (!bootstrapInFlight) {
+    bootstrapInFlight = api
+      .get<BootstrapResponse>("/bootstrap")
+      .then((res) => res.data)
+      .finally(() => {
+        bootstrapInFlight = null;
+      });
+  }
+  return bootstrapInFlight;
+}
+
 // Loads the signed-in student's workspace data into Zustand stores once on mount
 export function WorkspaceHydrator() {
   const hydrated = useIsWorkspaceHydrated();
@@ -59,9 +73,8 @@ export function WorkspaceHydrator() {
     if (hydrated) return;
     let active = true;
 
-    api
-      .get<BootstrapResponse>("/bootstrap")
-      .then(({ data }) => {
+    fetchBootstrapOnce()
+      .then((data) => {
         if (!active) return;
         userActions.workspaceHydrated(data.user, data.settings);
         threadsActions.threadsLoaded(data.chats);

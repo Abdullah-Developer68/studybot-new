@@ -8,24 +8,29 @@ import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 import { api } from "@/lib/api-client";
 import type { Conversation as ConversationType } from "@/types/chat";
+import { useIsWebSearchOn } from "@/zustand/stores/composer-store";
 import {
+  getStreamingChatId,
+  useActiveConversation,
   useConversationActions,
   useConversationError,
   useIsConversationLoading,
   useIsStreaming,
   useMessages,
+  useStreamingChatId,
   useStreamingText,
 } from "@/zustand/stores/conversation-store";
 import { useSelectedModel } from "@/zustand/stores/models-store";
-import { useIsWebSearchOn } from "@/zustand/stores/composer-store";
 import { AssistantMessage, UserMessage } from "./chat-messages";
 
 // Displays the active chat's persisted messages plus live streamed assistant tokens
 export function Conversation() {
   const chatId = useActiveChatId();
+  const activeConversation = useActiveConversation();
   const messages = useMessages();
   const isLoading = useIsConversationLoading();
   const isStreaming = useIsStreaming();
+  const streamingChatId = useStreamingChatId();
   const streamingText = useStreamingText();
   const error = useConversationError();
   const selectedModel = useSelectedModel();
@@ -34,8 +39,13 @@ export function Conversation() {
   const [attachScroll, scrollbar] = useScrollbar<HTMLElement>();
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const isStreamingThisChat = isStreaming && streamingChatId === chatId;
+
   useEffect(() => {
     if (!chatId) return;
+    // Skip initial fetch when this chat is already streaming from a new-chat send
+    if (getStreamingChatId() === chatId) return;
+
     let active = true;
     actions.loadStarted();
 
@@ -64,7 +74,7 @@ export function Conversation() {
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     if (!lastUser || lastUser.role !== "user") return;
 
-    actions.streamStarted();
+    actions.streamStarted(chatId);
     try {
       const res = await fetch(`/api/chats/${chatId}/stream`, {
         method: "POST",
@@ -80,20 +90,37 @@ export function Conversation() {
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
+      let streamed = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        actions.streamChunkAppended(decoder.decode(value, { stream: true }));
+        const chunk = decoder.decode(value, { stream: true });
+        if (chunk) {
+          streamed += chunk;
+          if (!streamed.startsWith("__STUDYBOT_ERROR__:")) {
+            actions.streamChunkAppended(chunk);
+          }
+        }
       }
-      actions.streamFinished();
+      if (streamed.startsWith("__STUDYBOT_ERROR__:")) {
+        actions.streamFailed(
+          streamed.replace("__STUDYBOT_ERROR__:", "").trim(),
+        );
+        return;
+      }
       const { data } = await api.get<{ conversation: ConversationType }>(
         `/chats/${chatId}`,
       );
-      actions.conversationLoaded(data.conversation);
+      actions.streamCompleted(data.conversation);
     } catch {
       actions.streamFailed("Failed to regenerate reply. Please try again.");
     }
   };
+
+  const showingWrongChat =
+    activeConversation !== null &&
+    chatId !== null &&
+    activeConversation.id !== chatId;
 
   return (
     <>
@@ -102,28 +129,28 @@ export function Conversation() {
         className="scrollbar-none min-h-0 flex-1 overflow-y-auto"
       >
         <div className="mx-auto flex w-full max-w-[768px] flex-col gap-7 px-4 pt-6 pb-8 sm:px-6 sm:pt-9">
-          {isLoading && messages.length === 0 && (
+          {(isLoading || showingWrongChat) && !isStreamingThisChat ? (
             <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
               <Loader2Icon className="size-4 animate-spin" />
               Loading conversation…
             </div>
+          ) : (
+            messages.map((message, idx) =>
+              message.role === "user" ? (
+                <UserMessage key={message.id} id={message.id} />
+              ) : (
+                <AssistantMessage
+                  key={message.id}
+                  id={message.id}
+                  onRegenerate={
+                    idx === messages.length - 1 ? regenerateLast : undefined
+                  }
+                />
+              ),
+            )
           )}
 
-          {messages.map((message, idx) =>
-            message.role === "user" ? (
-              <UserMessage key={message.id} id={message.id} />
-            ) : (
-              <AssistantMessage
-                key={message.id}
-                id={message.id}
-                onRegenerate={
-                  idx === messages.length - 1 ? regenerateLast : undefined
-                }
-              />
-            ),
-          )}
-
-          {isStreaming && (
+          {isStreamingThisChat && (
             <div className="flex flex-col gap-3 text-[14.5px] leading-[1.65]">
               {streamingText ? (
                 <Streamdown>{streamingText}</Streamdown>

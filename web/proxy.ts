@@ -6,14 +6,14 @@ const AUTH_PAGES = ["/sign-in", "/sign-up"];
 
 // Fast cookie-based redirects for UX; real auth checks happen in server APIs and layouts
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
   const hasSession = Boolean(getSessionCookie(request));
 
-  if (pathname === "/" && hasSession) {
-    return NextResponse.redirect(new URL("/chat", request.url));
-  }
-
-  if (AUTH_PAGES.some((p) => pathname.startsWith(p)) && hasSession) {
+  if (
+    AUTH_PAGES.some((p) => pathname.startsWith(p)) &&
+    hasSession &&
+    !searchParams.has("expired")
+  ) {
     return NextResponse.redirect(new URL("/chat", request.url));
   }
 
@@ -27,7 +27,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/",
     "/sign-in",
     "/sign-up",
     "/chat/:path*",

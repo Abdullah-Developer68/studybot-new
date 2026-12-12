@@ -47,7 +47,7 @@ function buildParagraphBreakdown(
       matched.sort((a, b) => b.score - a.score)[0]?.sentence ??
       block.text.slice(0, 140);
     return {
-      blockId: block.id,
+      blockId: `p-${idx}`,
       index: idx + 1,
       preview,
       aiPct: pct,

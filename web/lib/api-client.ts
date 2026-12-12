@@ -15,11 +15,14 @@ api.interceptors.response.use(
     if (
       typeof window !== "undefined" &&
       (code === "UNAUTHORIZED" || code === "REAUTH_REQUIRED") &&
+      window.location.pathname !== "/" &&
+      !window.location.pathname.startsWith("/pricing") &&
+      !window.location.pathname.startsWith("/share") &&
       !window.location.pathname.startsWith("/sign-in") &&
       !window.location.pathname.startsWith("/sign-up")
     ) {
       const next = encodeURIComponent(window.location.pathname);
-      window.location.assign(`/sign-in?next=${next}`);
+      window.location.assign(`/sign-in?expired=1&next=${next}`);
     }
     return Promise.reject(error);
   },

@@ -692,10 +692,11 @@ function AccountButton({ inSheet }: { inSheet: boolean }) {
   const router = useRouter();
 
   const handleSignOut = async () => {
-    await authClient.signOut();
+    await authClient.signOut().catch(() => {});
     signedOut();
     sheetClosed();
-    router.push("/sign-in");
+    router.replace("/sign-in");
+    router.refresh();
   };
 
   return (

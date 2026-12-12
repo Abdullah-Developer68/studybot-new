@@ -89,6 +89,23 @@ import {
   aiHighlightPluginKey,
 } from "./tiptap-extensions";
 
+function countBlocksWords(doc: AssignmentDoc) {
+  let words = 0;
+  for (const b of doc.blocks ?? []) {
+    if (b.text?.trim()) {
+      words += b.text.trim().split(/\s+/).length;
+    }
+    if (b.rows) {
+      for (const row of b.rows) {
+        for (const cell of row) {
+          if (cell.trim()) words += cell.trim().split(/\s+/).length;
+        }
+      }
+    }
+  }
+  return words;
+}
+
 function initialTiptapContent(doc: AssignmentDoc): JSONContent {
   if (doc.tiptapJson && typeof doc.tiptapJson === "object") {
     return doc.tiptapJson as JSONContent;
@@ -294,8 +311,7 @@ export function AssignmentEditor({ assignmentId }: { assignmentId: string }) {
   }
 
   const doc = assignment.doc;
-  const wordCount =
-    editor?.storage.characterCount?.words?.() ?? assignment.wordCount;
+  const wordCount = countBlocksWords(doc);
 
   const currentStyleValue = editor?.isActive("heading", { level: 1 })
     ? "h1"

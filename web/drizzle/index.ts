@@ -1,20 +1,30 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
-const connectionString = process.env.DATABASE_URL;
+// Prefer Supabase Session Pooler (DIRECT_URL :5432) because postgres.js pipelining deadlocks on Transaction Pooler (:6543)
+const connectionString = process.env.DIRECT_URL || process.env.DATABASE_URL;
 
 if (!connectionString) {
-  throw new Error("DATABASE_URL is not set");
+  throw new Error("DATABASE_URL or DIRECT_URL is not set");
 }
+
+const isTransactionPooler = connectionString.includes(":6543");
 
 // Reuse one client across Next.js dev hot reloads so we do not exhaust the pooler
 const globalForDb = globalThis as typeof globalThis & {
   pgClient?: ReturnType<typeof postgres>;
 };
 
-// Disable prefetch because Supabase Transaction pool mode does not support prepared statements
 const client =
-  globalForDb.pgClient ?? postgres(connectionString, { prepare: false });
+  globalForDb.pgClient ??
+  postgres(connectionString, {
+    prepare: !isTransactionPooler,
+    fetch_types: false,
+    max: 10,
+    idle_timeout: 20,
+    max_lifetime: 300,
+    connect_timeout: 15,
+  });
 
 if (process.env.NODE_ENV !== "production") {
   globalForDb.pgClient = client;

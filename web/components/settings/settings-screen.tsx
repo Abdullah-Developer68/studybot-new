@@ -119,9 +119,10 @@ export function SettingsScreen() {
   };
 
   const handleSignOut = async () => {
-    await authClient.signOut();
+    await authClient.signOut().catch(() => {});
     userActions.signedOut();
-    router.push("/sign-in");
+    router.replace("/sign-in");
+    router.refresh();
   };
 
   const handleDeleteAccount = async () => {
