@@ -3,3 +3,4 @@ allowBuilds:
   unrs-resolver: false
   esbuild: false
   core-js: false
+  tesseract.js: false
