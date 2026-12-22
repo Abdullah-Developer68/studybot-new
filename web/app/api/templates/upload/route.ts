@@ -1,8 +1,16 @@
 import { db } from "@/drizzle";
-import { files, templateFields, templates } from "@/drizzle/schema";
+import { templateFields, templates } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
-import { extractUploadedFileText } from "@/lib/document";
-import type { TemplateCategory, TemplatePageSetup } from "@/types/template";
+import { fileKindFromName, MAX_DOCUMENT_BYTES } from "@/lib/file-kinds";
+import { ImportError, importTemplate } from "@/lib/template-import";
+import { templateItem } from "@/lib/template-item";
+import type {
+  TemplateBody,
+  TemplateCategory,
+  TemplatePageSetup,
+} from "@/types/template";
+
+export const maxDuration = 300;
 
 const VALID_CATEGORIES = new Set<TemplateCategory>([
   "essay",
@@ -37,46 +45,55 @@ export const POST = withSession(async (req, _ctx, session) => {
     );
   }
 
-  if (file.size > 10 * 1024 * 1024) {
-    return Response.json(
-      { error: { code: "TOO_LARGE", message: "Max file size is 10 MB" } },
-      { status: 400 },
-    );
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-  let extracted: Awaited<ReturnType<typeof extractUploadedFileText>>;
-  try {
-    extracted = await extractUploadedFileText(file.name, buffer);
-  } catch {
+  // Any document or PDF can be a template
+  const spec = fileKindFromName(file.name);
+  if (!spec || (spec.category !== "document" && spec.category !== "pdf")) {
     return Response.json(
       {
         error: {
-          code: "PARSE_FAILED",
-          message: "Could not read the uploaded template file",
+          code: "UNSUPPORTED_TYPE",
+          message: "Templates must be a document or PDF",
         },
       },
       { status: 400 },
     );
   }
 
-  const [savedFile] = await db
-    .insert(files)
-    .values({
-      userId: session.user.id,
-      kind: extracted.kind as typeof files.$inferInsert.kind,
+  if (file.size > MAX_DOCUMENT_BYTES) {
+    return Response.json(
+      { error: { code: "TOO_LARGE", message: "Max file size is 10 MB" } },
+      { status: 400 },
+    );
+  }
+
+  const userId = session.user.id;
+  let imported: Awaited<ReturnType<typeof importTemplate>>;
+  try {
+    imported = await importTemplate({
+      userId,
       name: file.name,
-      sizeBytes: file.size,
-      r2Key: `template/${session.user.id}/${crypto.randomUUID()}-${file.name}`,
-      extractedText: extracted.text,
-      parseStatus: "ready",
-    })
-    .returning();
+      kind: spec.kind,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+    });
+  } catch (err) {
+    console.error(`[templates/upload] ${spec.kind} failed:`, err);
+    return Response.json(
+      {
+        error: {
+          code: "PARSE_FAILED",
+          message:
+            err instanceof ImportError
+              ? err.message
+              : "Could not read the uploaded template file",
+        },
+      },
+      { status: 400 },
+    );
+  }
+  const { inspected, layout } = imported;
 
   const name =
-    customName ||
-    file.name.replace(/\.(docx|pdf|md|txt)$/i, "") ||
-    "Uploaded template";
+    customName || file.name.replace(/\.[^.]+$/, "") || "Uploaded template";
 
   const pageSetup: TemplatePageSetup = {
     paper: "A4",
@@ -90,48 +107,76 @@ export const POST = withSession(async (req, _ctx, session) => {
     footerRight: "",
   };
 
-  const [created] = await db
-    .insert(templates)
-    .values({
-      userId: session.user.id,
-      name,
-      description: `Imported from ${file.name}`,
-      category,
-      sourceFileId: savedFile.id,
-      body: { markdown: extracted.text || `# {{paper_title}}\n\n` },
-      pageSetup,
-      starred: false,
-    })
-    .returning();
+  const body: TemplateBody = {
+    markdown: imported.markdown || "# {{paper_title}}",
+    hasContentSlot: inspected.hasContentSlot,
+  };
 
-  const [field] = await db
-    .insert(templateFields)
-    .values({
-      templateId: created.id,
-      key: "paper_title",
-      label: "Paper title",
-      fillFrom: "assignment_title",
-      required: true,
-      position: 0,
-    })
-    .returning();
+  let created: typeof templates.$inferSelect;
+  let fields: Array<typeof templateFields.$inferSelect>;
+  try {
+    ({ created, fields } = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(templates)
+        .values({
+          userId,
+          name,
+          description: `Imported from ${file.name}`,
+          category,
+          sourceFileId: imported.sourceFileId,
+          docxFileId: imported.docxFileId,
+          body,
+          pageSetup,
+          layout,
+        })
+        .returning();
+
+      // Fields found in the file; a template without any still gets a title field
+      const detected = inspected.fields.length
+        ? inspected.fields
+        : [
+            {
+              key: "paper_title",
+              label: "Paper title",
+              fillFrom: "assignment_title" as const,
+            },
+          ];
+      const fields = await tx
+        .insert(templateFields)
+        .values(
+          detected.map((f, position) => ({
+            templateId: created.id,
+            key: f.key,
+            label: f.label,
+            fillFrom: f.fillFrom,
+            required: f.fillFrom === "assignment_title",
+            position,
+          })),
+        )
+        .onConflictDoNothing()
+        .returning();
+      return { created, fields };
+    }));
+  } catch (err) {
+    console.error(`[templates/upload] saving template failed:`, err);
+    await imported.undo();
+    return Response.json(
+      {
+        error: {
+          code: "SAVE_FAILED",
+          message: "Could not save the template. Please try again.",
+        },
+      },
+      { status: 500 },
+    );
+  }
 
   return Response.json(
     {
-      template: {
-        id: created.id,
-        userId: created.userId,
-        name: created.name,
-        description: created.description,
-        category: created.category,
-        body: { markdown: extracted.text || `# {{paper_title}}\n\n` },
-        pageSetup,
+      template: templateItem(created, fields, {
         starred: false,
         isDefault: false,
-        usageCount: 0,
-        fields: field ? [field] : [],
-        updatedAt: created.updatedAt.toISOString(),
-      },
+      }),
     },
     { status: 201 },
   );

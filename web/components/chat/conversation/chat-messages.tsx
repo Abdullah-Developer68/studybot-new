@@ -7,40 +7,54 @@ import {
   BoxIcon,
   CheckIcon,
   CopyIcon,
+  DownloadIcon,
+  FileAudioIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
+  FileVideoIcon,
   ImageIcon,
   PencilLineIcon,
   PresentationIcon,
   RefreshCwIcon,
   ThumbsUpIcon,
 } from "lucide-react";
-import { Streamdown } from "streamdown";
 import { Button } from "@/components/ui/button";
 import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 import { api } from "@/lib/api-client";
+import { fileKindFromKind } from "@/lib/file-kinds";
 import { cn } from "@/lib/utils";
 import type { AssignmentSummary } from "@/types/assignment";
 import { useAssignmentsActions } from "@/zustand/stores/assignments-store";
+import { useExportActions } from "@/zustand/stores/export-store";
+import { useTemplates } from "@/zustand/stores/templates-store";
 import {
   useActiveConversation,
   useAttachment,
   useConversationActions,
   useMessage,
 } from "@/zustand/stores/conversation-store";
+import { AnswerText } from "./answer-text";
+import { AssignmentCard } from "./assignment-card";
 import { QuizCard } from "./quiz-card";
 
 export function FileChip({ id }: { id: string }) {
   const file = useAttachment(id);
   if (!file) return null;
 
+  const category = fileKindFromKind(file.kind)?.category ?? "document";
   const FallbackIcon =
-    file.kind === "xlsx"
-      ? FileSpreadsheetIcon
-      : file.kind === "pptx"
-        ? PresentationIcon
-        : ImageIcon;
+    category === "image"
+      ? ImageIcon
+      : category === "audio"
+        ? FileAudioIcon
+        : category === "video"
+          ? FileVideoIcon
+          : ["xlsx", "ods", "csv"].includes(file.kind)
+            ? FileSpreadsheetIcon
+            : ["pptx", "odp"].includes(file.kind)
+              ? PresentationIcon
+              : FileTextIcon;
 
   return (
     <div className="flex min-w-0 items-center gap-2.5 rounded-md border border-border bg-card py-2 pr-3 pl-2">
@@ -86,8 +100,14 @@ export function UserMessage({ id }: { id: string }) {
         </div>
       )}
       <div className="max-w-[min(560px,88%)] rounded-[14px_14px_4px_14px] bg-muted px-3.5 py-2.5 leading-[1.55]">
-        {(message.skill || message.templateName) && (
+        {(message.skill || message.templateName || message.command) && (
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+            {message.command === "assignment" && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+                <PencilLineIcon className="size-3" strokeWidth={1.75} />
+                Assignment
+              </span>
+            )}
             {message.skill && (
               <span className="inline-flex items-center gap-1 rounded-md border border-skill-border bg-skill-tint px-2 py-0.5 text-xs font-medium text-skill">
                 <BoxIcon className="size-3" strokeWidth={1.75} />
@@ -121,8 +141,10 @@ export function AssistantMessage({
   const message = useMessage(id);
   const { messageFeedbackUpdated } = useConversationActions();
   const { assignmentAdded } = useAssignmentsActions();
+  const { exportOpened } = useExportActions();
+  const templates = useTemplates();
   const [copied, setCopied] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [opening, setOpening] = useState(false);
 
   if (message?.role !== "assistant") return null;
 
@@ -146,9 +168,24 @@ export function AssistantMessage({
       });
   };
 
+  const handleExport = () => {
+    const heading = message.text.match(/^#{1,2}\s+(.+)$/m)?.[1];
+    const known = templates.find((t) => t.id === message.templateId);
+    exportOpened({
+      kind: "message",
+      id: message.id,
+      title:
+        heading?.replace(/[*_`\\]/g, "").trim() ||
+        conversation?.title ||
+        "Answer",
+      course: conversation?.course ?? null,
+      templateId: (known ?? templates.find((t) => t.isDefault))?.id ?? null,
+    });
+  };
+
   const handleOpenInWrite = async () => {
-    if (exporting) return;
-    setExporting(true);
+    if (opening) return;
+    setOpening(true);
     try {
       const { data } = await api.post<{ assignment: AssignmentSummary }>(
         "/assignments",
@@ -156,6 +193,7 @@ export function AssistantMessage({
           title: conversation?.title || "Chat assignment",
           course: conversation?.course || undefined,
           chatId: chatId || undefined,
+          templateId: message.templateId || undefined,
           initialMarkdown: message.text,
         },
       );
@@ -164,15 +202,17 @@ export function AssistantMessage({
     } catch {
       // Keep chat intact if creating assignment fails
     } finally {
-      setExporting(false);
+      setOpening(false);
     }
   };
 
   return (
     <div className="flex flex-col gap-3.5 leading-[1.65]">
-      <div className="prose-studybot text-[14.5px] leading-[1.65] [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3.5 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p:first-child]:mt-0 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/60 [&_pre]:p-3.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-md [&_table]:border [&_table]:border-border [&_table]:text-[13px] [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:bg-background [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5">
-        <Streamdown>{message.text}</Streamdown>
-      </div>
+      {message.assignment ? (
+        <AssignmentCard id={id} />
+      ) : (
+        <AnswerText text={message.text} />
+      )}
 
       {message.quiz && <QuizCard quiz={message.quiz} />}
 
@@ -219,16 +259,30 @@ export function AssistantMessage({
             <RefreshCwIcon strokeWidth={1.75} />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={exporting}
-          onClick={handleOpenInWrite}
-          className="h-7 gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <PencilLineIcon className="size-3.5" strokeWidth={1.75} />
-          {exporting ? "Opening…" : "Open in Write"}
-        </Button>
+        {!message.assignment && (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleExport}
+              title="Download as PDF or Word in a template"
+              className="h-7 gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <DownloadIcon className="size-3.5" strokeWidth={1.75} />
+              Export
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={opening}
+              onClick={handleOpenInWrite}
+              className="h-7 gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <PencilLineIcon className="size-3.5" strokeWidth={1.75} />
+              {opening ? "Opening…" : "Open in Write"}
+            </Button>
+          </>
+        )}
         {message.meta && <span className="ml-2 text-xs">{message.meta}</span>}
       </div>
     </div>

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyRewrittenBlocksToTiptap,
-  blocksToTiptapJson,
-  tiptapJsonToBlocks,
-} from "@/lib/tiptap-doc";
+import { blocksToTiptapJson, tiptapJsonToBlocks } from "@/lib/tiptap-doc";
 import type { DocBlock } from "@/types/assignment";
 
 describe("tiptap-doc utilities", () => {
@@ -81,38 +77,5 @@ describe("tiptap-doc utilities", () => {
   it("returns empty blocks for undefined or empty Tiptap JSON", () => {
     expect(tiptapJsonToBlocks(undefined)).toEqual([]);
     expect(tiptapJsonToBlocks({ type: "doc" })).toEqual([]);
-  });
-
-  it("applies rewritten paragraphs without modifying headings or tables", () => {
-    const originalBlocks: DocBlock[] = [
-      { id: "h1", type: "heading", text: "Background" },
-      { id: "p1", type: "paragraph", text: "Original first paragraph." },
-      { id: "p2", type: "paragraph", text: "Original second paragraph." },
-    ];
-    const doc = blocksToTiptapJson(originalBlocks);
-    const rewrites = new Map<string, string>([
-      ["p-1", "Rewritten second paragraph with clearer flow."],
-    ]);
-
-    const updated = applyRewrittenBlocksToTiptap(doc, rewrites, originalBlocks);
-    const extracted = tiptapJsonToBlocks(updated);
-
-    expect(extracted[0]?.text).toBe("Background");
-    expect(extracted[1]?.text).toBe("Original first paragraph.");
-    expect(extracted[2]?.text).toBe(
-      "Rewritten second paragraph with clearer flow.",
-    );
-  });
-
-  it("falls back to blocksToTiptapJson when existing Tiptap JSON is missing", () => {
-    const fallback: DocBlock[] = [
-      { id: "p0", type: "paragraph", text: "Fallback text" },
-    ];
-    const updated = applyRewrittenBlocksToTiptap(
-      undefined,
-      new Map(),
-      fallback,
-    );
-    expect(tiptapJsonToBlocks(updated)[0]?.text).toBe("Fallback text");
   });
 });

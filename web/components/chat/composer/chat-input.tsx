@@ -9,6 +9,7 @@ import {
   FileTextIcon,
   GlobeIcon,
   Loader2Icon,
+  PencilLineIcon,
   PlusIcon,
   XIcon,
 } from "lucide-react";
@@ -27,19 +28,22 @@ import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { useIsMobile } from "@/hooks/use-media-query";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 import { api } from "@/lib/api-client";
+import { UPLOAD_ACCEPT } from "@/lib/file-kinds";
 import { cn } from "@/lib/utils";
 import type { Attachment, Thread } from "@/types/chat";
 import {
-  CREATE_SKILL_OPTION,
   useCanSend,
   useComposerActions,
+  useComposerCaret,
   useComposerText,
-  useFilteredSkills,
   useHighlightedOptionId,
+  useIsAssignmentPicked,
   useIsCreateSkillOpen,
+  useIsMentionMenuOpen,
   useIsSkillsMenuOpen,
   useIsUploadingFile,
   useIsWebSearchOn,
+  useMenuOptionIds,
   usePendingAttachments,
   usePickedSkill,
   usePickedTemplateId,
@@ -52,13 +56,12 @@ import { useSelectedModel } from "@/zustand/stores/models-store";
 import { useTemplates } from "@/zustand/stores/templates-store";
 import { useThreadsActions } from "@/zustand/stores/threads-store";
 import { useUserActions } from "@/zustand/stores/user-store";
+import { useAssignmentsActions } from "@/zustand/stores/assignments-store";
+import { ComposerMenuIdContext, menuOptionDomId } from "./composer-menu";
 import { ContextMeter } from "./context-meter";
+import { MentionMenu } from "./mention-menu";
 import { ModelSelector } from "./model-selector";
-import {
-  SkillsMenu,
-  SkillsMenuIdContext,
-  skillOptionDomId,
-} from "./skills-menu";
+import { SkillsMenu } from "./skills-menu";
 
 export function ChatInput({ className }: { className?: string }) {
   const router = useRouter();
@@ -76,8 +79,12 @@ export function ChatInput({ className }: { className?: string }) {
   const pendingAttachments = usePendingAttachments();
   const isUploadingFile = useIsUploadingFile();
   const webSearch = useIsWebSearchOn();
-  const menuOpen = useIsSkillsMenuOpen();
-  const skills = useFilteredSkills();
+  const isAssignment = useIsAssignmentPicked();
+  const mentionsOpen = useIsMentionMenuOpen();
+  const skillsOpen = useIsSkillsMenuOpen();
+  const menuOpen = mentionsOpen || skillsOpen;
+  const options = useMenuOptionIds();
+  const caret = useComposerCaret();
   const templates = useTemplates();
   const selectedModel = useSelectedModel();
   const highlighted = useHighlightedOptionId();
@@ -88,6 +95,7 @@ export function ChatInput({ className }: { className?: string }) {
   const conversationActions = useConversationActions();
   const threadsActions = useThreadsActions();
   const userActions = useUserActions();
+  const assignmentsActions = useAssignmentsActions();
 
   const attachTextarea = useCallback(
     (node: HTMLTextAreaElement | null) => {
@@ -99,7 +107,24 @@ export function ChatInput({ className }: { className?: string }) {
 
   const pickedTemplate =
     templates.find((t) => t.id === pickedTemplateId) ?? null;
-  const menuSide = isNewChat && !isMobile ? "bottom" : "top";
+  const menuClass = cn(
+    "absolute inset-x-0 z-20 min-h-[180px]",
+    isNewChat && !isMobile
+      ? "top-full mt-2 max-h-[min(340px,calc(100dvh-600px))]"
+      : "bottom-full mb-2 max-h-[min(380px,calc(100dvh-220px))]",
+  );
+
+  // Picking from the "@" menu takes the typed word out, so the caret has to follow
+  useEffect(() => {
+    const node = textareaRef.current;
+    if (
+      node &&
+      document.activeElement === node &&
+      node.selectionEnd !== caret
+    ) {
+      node.setSelectionRange(caret, caret);
+    }
+  }, [text, caret]);
 
   const wasCreateOpen = useRef(createOpen);
   useEffect(() => {
@@ -139,11 +164,17 @@ export function ChatInput({ className }: { className?: string }) {
       text,
       pickedSkillId: skill?.id ?? null,
       pickedTemplateId,
+      isAssignmentPicked: isAssignment,
       pendingAttachments,
     };
     const promptText =
       text.trim() ||
-      (skill ? `Apply /${skill.command}` : "Review the attached file.");
+      (isAssignment
+        ? "Write the assignment described in the attached file."
+        : skill
+          ? `Apply /${skill.command}`
+          : "Review the attached file.");
+    const command = isAssignment ? ("assignment" as const) : null;
     const skillToUse = skill;
     const templateToUse = pickedTemplate;
     const filesToSend = pendingAttachments;
@@ -167,6 +198,7 @@ export function ChatInput({ className }: { className?: string }) {
             }
           : null,
         templateName: templateToUse?.name ?? null,
+        command,
       };
 
       if (!targetChatId) {
@@ -198,11 +230,13 @@ export function ChatInput({ className }: { className?: string }) {
         modelCost: selectedModel.cost,
         skillId: skillToUse?.id ?? null,
         templateId: templateToUse?.id ?? null,
+        command,
         fileIds: filesToSend.map((f) => f.id),
         webSearch,
         conversationActions,
         threadsActions,
         userActions,
+        assignmentsActions,
       });
     } catch (err) {
       actions.composerRestored(draft);
@@ -221,27 +255,31 @@ export function ChatInput({ className }: { className?: string }) {
     if (menuOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
-        const options = [CREATE_SKILL_OPTION, ...skills.map((s) => s.id)];
         const step = event.key === "ArrowDown" ? 1 : -1;
-        const next =
-          (options.indexOf(highlighted) + step + options.length) %
-          options.length;
+        const at = options.indexOf(highlighted ?? "");
+        const next = (at + step + options.length) % options.length;
         actions.optionHighlighted(options[next]);
         return;
       }
-      if (event.key === "Enter") {
+      const isPick = event.key === "Enter" || event.key === "Tab";
+      if (isPick && highlighted && !event.shiftKey) {
         event.preventDefault();
-        actions.optionChosen(highlighted);
+        if (mentionsOpen) actions.mentionChosen(highlighted);
+        else actions.optionChosen(highlighted);
         return;
       }
       if (event.key === "Escape") {
         event.preventDefault();
-        actions.skillsMenuDismissed();
+        if (mentionsOpen) actions.mentionsDismissed();
+        else actions.skillsMenuDismissed();
         return;
       }
     }
-    if (event.key === "Backspace" && text === "" && skill) {
-      actions.skillRemoved();
+    if (event.key === "Backspace" && text === "") {
+      // The last thing picked goes first
+      if (pickedTemplate) actions.templatePicked(null);
+      else if (isAssignment) actions.assignmentRemoved();
+      else if (skill) actions.skillRemoved();
       return;
     }
     if (
@@ -255,26 +293,20 @@ export function ChatInput({ className }: { className?: string }) {
   };
 
   return (
-    <SkillsMenuIdContext value={menuId}>
+    <ComposerMenuIdContext value={menuId}>
       <div className={cn("relative", className)}>
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.docx,.xlsx,.md,.txt,.png,.jpg,.jpeg,.webp"
+          accept={UPLOAD_ACCEPT}
           onChange={handleFileChange}
           className="hidden"
         />
 
-        {menuOpen && (
-          <SkillsMenu
-            className={cn(
-              "absolute inset-x-0 z-20",
-              menuSide === "top"
-                ? "bottom-full mb-2 max-h-[min(380px,calc(100dvh-220px))]"
-                : "top-full mt-2 max-h-[min(340px,calc(100dvh-460px))]",
-              "min-h-[180px]",
-            )}
-          />
+        {mentionsOpen ? (
+          <MentionMenu className={menuClass} />
+        ) : (
+          skillsOpen && <SkillsMenu className={menuClass} />
         )}
 
         <div
@@ -284,12 +316,43 @@ export function ChatInput({ className }: { className?: string }) {
               textareaRef.current?.focus();
           }}
         >
-          {(pendingAttachments.length > 0 || pickedTemplate) && (
+          {(pendingAttachments.length > 0 ||
+            pickedTemplate ||
+            isAssignment) && (
             <div className="mb-2 flex flex-wrap items-center gap-1.5 px-1">
+              {isAssignment && (
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground">
+                  <PencilLineIcon className="size-3.5" strokeWidth={1.75} />
+                  Assignment
+                  <button
+                    type="button"
+                    onClick={actions.assignmentRemoved}
+                    className="rounded-sm p-0.5 opacity-70 hover:opacity-100"
+                    aria-label="Remove the assignment command"
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </span>
+              )}
+              {isAssignment && !pickedTemplate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    actions.templateStepOpened();
+                    textareaRef.current?.focus();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-input px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <FileTextIcon className="size-3.5" strokeWidth={1.75} />
+                  Choose a template
+                </button>
+              )}
               {pickedTemplate && (
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-xs font-medium">
                   <FileTextIcon className="size-3.5" strokeWidth={1.75} />
-                  {pickedTemplate.name}
+                  <span className="max-w-[220px] truncate">
+                    {pickedTemplate.name}
+                  </span>
                   <button
                     type="button"
                     onClick={() => actions.templatePicked(null)}
@@ -343,14 +406,24 @@ export function ChatInput({ className }: { className?: string }) {
               ref={attachTextarea}
               rows={1}
               value={text}
-              onChange={(event) => actions.textChanged(event.target.value)}
+              onChange={(event) =>
+                actions.textChanged(
+                  event.target.value,
+                  event.target.selectionEnd,
+                )
+              }
+              onSelect={(event) =>
+                actions.caretMoved(event.currentTarget.selectionEnd)
+              }
               onKeyDown={onKeyDown}
               placeholder={
-                skill
-                  ? "Add details…"
-                  : isNewChat
-                    ? "Ask anything about your course… (type / for skills)"
-                    : "Ask a follow-up, or drop in slides, notes or a PDF…"
+                isAssignment
+                  ? "What is the assignment about? Paste the task or question…"
+                  : skill
+                    ? "Add details…"
+                    : isNewChat
+                      ? "Ask anything… (@ for an assignment, / for skills)"
+                      : "Ask a follow-up… (@ for an assignment or template)"
               }
               aria-label="Message StudyBot"
               role="combobox"
@@ -358,7 +431,9 @@ export function ChatInput({ className }: { className?: string }) {
               aria-controls={menuOpen ? menuId : undefined}
               aria-autocomplete="list"
               aria-activedescendant={
-                menuOpen ? skillOptionDomId(menuId, highlighted) : undefined
+                menuOpen && highlighted
+                  ? menuOptionDomId(menuId, highlighted)
+                  : undefined
               }
               className={cn(
                 "scrollbar-none max-h-48 flex-1 resize-none rounded-none border-0 bg-transparent px-1.5 py-1 text-sm leading-normal shadow-none placeholder:text-muted-foreground focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent",
@@ -385,16 +460,29 @@ export function ChatInput({ className }: { className?: string }) {
                   )}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top" className="w-60">
+              <DropdownMenuContent
+                align="start"
+                side="top"
+                className="max-h-[min(420px,60dvh)] w-64 overflow-y-auto"
+                // The next step happens in the text field
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  textareaRef.current?.focus();
+                }}
+              >
                 <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
                   <PlusIcon className="size-4" strokeWidth={1.75} />
-                  Upload file (PDF, DOCX, XLSX, MD)
+                  Upload file (docs, PDF, image, audio, video)
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={actions.assignmentPicked}>
+                  <PencilLineIcon className="size-4" strokeWidth={1.75} />
+                  Write an assignment
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
                   Reference a template
                 </DropdownMenuLabel>
-                {templates.slice(0, 6).map((tpl) => (
+                {templates.map((tpl) => (
                   <DropdownMenuItem
                     key={tpl.id}
                     onClick={() => actions.templatePicked(tpl.id)}
@@ -411,7 +499,7 @@ export function ChatInput({ className }: { className?: string }) {
               aria-pressed={webSearch}
               onClick={actions.webSearchToggled}
               className={cn(
-                "h-8 gap-1.5 rounded-full px-3 text-[13px] text-muted-foreground",
+                "h-8 shrink-0 gap-1.5 rounded-full px-2 text-[13px] text-muted-foreground sm:px-3",
                 webSearch && "bg-muted text-foreground",
               )}
             >
@@ -419,7 +507,7 @@ export function ChatInput({ className }: { className?: string }) {
               Search
             </Button>
             <ModelSelector />
-            <span className="flex-1" />
+            <span className="ml-auto" />
             <ContextMeter />
             <Button
               size="icon"
@@ -442,6 +530,6 @@ export function ChatInput({ className }: { className?: string }) {
           )}
         </div>
       </div>
-    </SkillsMenuIdContext>
+    </ComposerMenuIdContext>
   );
 }

@@ -1,14 +1,19 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ASSIGNMENT_OPTION,
   CREATE_SKILL_OPTION,
+  NO_TEMPLATE_OPTION,
   useCanSend,
   useComposerActions,
   useComposerText,
   useHighlightedOptionId,
+  useIsAssignmentPicked,
   useIsCreateSkillOpen,
+  useIsMentionMenuOpen,
   useIsSkillsMenuOpen,
   useIsWebSearchOn,
+  useMenuOptionIds,
   usePendingAttachments,
   usePickedSkill,
   usePickedTemplateId,
@@ -28,7 +33,15 @@ import {
   useSelectedModel,
   useVisibleModels,
 } from "@/zustand/stores/models-store";
+import {
+  useExportActions,
+  useExportTarget,
+  useExportTemplateId,
+  useExportValues,
+} from "@/zustand/stores/export-store";
 import { useSkillsActions } from "@/zustand/stores/skills-store";
+import { useTemplatesActions } from "@/zustand/stores/templates-store";
+import type { TemplateItem } from "@/types/template";
 import {
   useThreadsActions,
   useVisibleThreadGroups,
@@ -152,6 +165,95 @@ describe("Zustand stores", () => {
       expect(result.current.templateId).toBeNull();
       expect(result.current.attachments).toHaveLength(0);
       expect(result.current.canSend).toBe(false);
+    });
+  });
+
+  describe("@ menu", () => {
+    const template = (id: string, name: string, more: Partial<TemplateItem>) =>
+      ({ id, name, userId: null, isDefault: false, ...more }) as TemplateItem;
+
+    const open = () => {
+      const { result } = renderHook(() => ({
+        text: useComposerText(),
+        isOpen: useIsMentionMenuOpen(),
+        options: useMenuOptionIds(),
+        highlighted: useHighlightedOptionId(),
+        isAssignment: useIsAssignmentPicked(),
+        templateId: usePickedTemplateId(),
+        actions: useComposerActions(),
+        templates: useTemplatesActions(),
+      }));
+      act(() =>
+        result.current.templates.templatesLoaded([
+          template("apa", "APA 7th", {}),
+          template("own", "My lab", { userId: "u1" }),
+          template("std", "House style", { isDefault: true }),
+        ]),
+      );
+      return result;
+    };
+
+    it("offers the command first, then the default and own templates", () => {
+      const result = open();
+      act(() => result.current.actions.textChanged("Tides @"));
+      expect(result.current.options).toEqual([
+        ASSIGNMENT_OPTION,
+        "std",
+        "own",
+        "apa",
+      ]);
+      expect(result.current.highlighted).toBe(ASSIGNMENT_OPTION);
+    });
+
+    it("asks for a template after the command and takes the word out", () => {
+      const result = open();
+      act(() => result.current.actions.textChanged("Tides @ass now", 10));
+      act(() => result.current.actions.mentionChosen(ASSIGNMENT_OPTION));
+      expect(result.current.text).toBe("Tides  now");
+      expect(result.current.isAssignment).toBe(true);
+      expect(result.current.options.at(-1)).toBe(NO_TEMPLATE_OPTION);
+      act(() => result.current.actions.mentionChosen("own"));
+      expect(result.current.templateId).toBe("own");
+      expect(result.current.isOpen).toBe(false);
+    });
+
+    it("takes the typed command, and leaves other @ words alone", () => {
+      const result = open();
+      act(() => result.current.actions.textChanged("@assignment Tides"));
+      expect(result.current.isAssignment).toBe(true);
+      expect(result.current.text).toBe("Tides");
+      act(() => result.current.actions.textChanged("ask @someone"));
+      expect(result.current.isOpen).toBe(false);
+      act(() => result.current.actions.textChanged("me@example.test"));
+      expect(result.current.isOpen).toBe(false);
+    });
+  });
+
+  describe("export-store", () => {
+    it("starts from the target's template and keeps values typed earlier", () => {
+      const { result } = renderHook(() => ({
+        target: useExportTarget(),
+        templateId: useExportTemplateId(),
+        values: useExportValues(),
+        actions: useExportActions(),
+      }));
+      const target = {
+        kind: "message" as const,
+        id: "m1",
+        title: "Tides",
+        course: "ENV 301",
+        templateId: "apa",
+      };
+      act(() => result.current.actions.exportOpened(target));
+      expect(result.current.templateId).toBe("apa");
+      act(() => result.current.actions.valueTyped("instructor", "Dr. Khan"));
+      act(() => result.current.actions.exportClosed());
+      expect(result.current.target).toBeNull();
+      act(() => result.current.actions.exportOpened({ ...target, id: "m2" }));
+      expect(result.current.values).toMatchObject({
+        course: "ENV 301",
+        instructor: "Dr. Khan",
+      });
     });
   });
 

@@ -11,6 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { chats } from "../chat/chats";
+import { files } from "../chat/files";
 import { assignmentStatusEnum } from "../enums";
 import { templates } from "../templates/templates";
 import { users } from "../accounts/users";
@@ -33,6 +34,17 @@ export const assignments = pgTable(
     course: text("course"),
     fileFormat: text("file_format").notNull().default("docx"),
     doc: jsonb("doc").notNull(),
+    // Word or PDF file this assignment was imported from. Exports write edits back into it,
+    // so everything that wasn't touched keeps its exact layout.
+    sourceFileId: uuid("source_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    // Word copy of an imported PDF, used for .docx exports and the look of new text
+    layoutFileId: uuid("layout_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    // How the imported file looks (DocumentLayout), for showing it in the editor
+    layout: jsonb("layout"),
     status: assignmentStatusEnum("status").notNull().default("draft"),
     // Latest scan score, cached for the library table
     aiScore: smallint("ai_score"),
@@ -49,6 +61,8 @@ export const assignments = pgTable(
     index("idx_assignments_user_updated").on(t.userId, t.updatedAt),
     index("idx_assignments_chat").on(t.chatId),
     index("idx_assignments_template").on(t.templateId),
+    index("idx_assignments_source_file").on(t.sourceFileId),
+    index("idx_assignments_layout_file").on(t.layoutFileId),
     check("ck_assignments_ai_score", sql`${t.aiScore} BETWEEN 0 AND 100`),
     index("idx_assignments_title_trgm").using(
       "gin",

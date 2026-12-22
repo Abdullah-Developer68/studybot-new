@@ -20,7 +20,8 @@ const client =
   postgres(connectionString, {
     prepare: !isTransactionPooler,
     fetch_types: false,
-    max: 10,
+    // Vercel runs several copies of the app, and the pooler allows few connections in total
+    max: process.env.VERCEL ? 3 : 10,
     idle_timeout: 20,
     max_lifetime: 300,
     connect_timeout: 15,

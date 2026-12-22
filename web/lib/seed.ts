@@ -14,14 +14,15 @@ import {
   templateFields,
   templates,
   userFavouriteModels,
+  templateStars,
   userSettings,
   users,
 } from "@/drizzle/schema";
-import { DEFAULT_FREE_MODEL_ID, FREE_LLM_MODELS } from "@/lib/openrouter";
+import { DEFAULT_MODEL_ID, LLM_MODELS } from "@/lib/openrouter";
 import type { AssignmentDoc } from "@/types/assignment";
 import type { TemplateCategory, TemplateFieldSource } from "@/types/template";
 
-const SEED_MODELS = FREE_LLM_MODELS.map((m) => ({
+const SEED_MODELS = LLM_MODELS.map((m) => ({
   ...m,
   minPlan: "free" as const,
 }));
@@ -464,7 +465,7 @@ const BUILTIN_TEMPLATES: BuiltinTemplateSeed[] = [
 
 let systemSeeded = false;
 
-// Ensures verified free OpenRouter models and built-in templates exist in Postgres
+// Ensures configured OpenRouter models and built-in templates exist in Postgres
 export async function ensureSystemSeeded() {
   if (systemSeeded) return;
 
@@ -564,6 +565,27 @@ export async function ensureSystemSeeded() {
 const seededUsers = new Set<string>();
 
 // Seeds realistic starter chats, quiz, assignments, and favourites for a newly initialized user
+// Stars the built-in templates marked as starred by default. Called once, when the account
+// is created, so a template the user later unstars stays unstarred.
+export async function starDefaultTemplates(userId: string) {
+  await ensureSystemSeeded();
+  const defaultStarNames = BUILTIN_TEMPLATES.filter((t) => t.starred).map(
+    (t) => t.name,
+  );
+  const toStar = await db
+    .select({ id: templates.id })
+    .from(templates)
+    .where(
+      and(isNull(templates.userId), inArray(templates.name, defaultStarNames)),
+    );
+  if (toStar.length) {
+    await db
+      .insert(templateStars)
+      .values(toStar.map((t) => ({ userId, templateId: t.id })))
+      .onConflictDoNothing();
+  }
+}
+
 export async function ensureUserWorkspaceSeeded(userId: string) {
   if (seededUsers.has(userId)) return;
   await ensureSystemSeeded();
@@ -620,7 +642,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
     .insert(userSettings)
     .values({
       userId,
-      defaultModelId: DEFAULT_FREE_MODEL_ID,
+      defaultModelId: DEFAULT_MODEL_ID,
       defaultTemplateId: apaTemplate?.id ?? null,
     })
     .onConflictDoNothing();
@@ -637,7 +659,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
   ) {
     await db
       .update(userSettings)
-      .set({ defaultModelId: DEFAULT_FREE_MODEL_ID })
+      .set({ defaultModelId: DEFAULT_MODEL_ID })
       .where(eq(userSettings.userId, userId));
   }
 
@@ -667,7 +689,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
         {
           chatId: chat1.id,
           role: "assistant",
-          modelId: DEFAULT_FREE_MODEL_ID,
+          modelId: DEFAULT_MODEL_ID,
           humanized: true,
           parts: [
             {
@@ -742,7 +764,7 @@ export async function ensureUserWorkspaceSeeded(userId: string) {
         .values({
           chatId: chat3.id,
           role: "assistant",
-          modelId: DEFAULT_FREE_MODEL_ID,
+          modelId: DEFAULT_MODEL_ID,
           parts: [
             {
               type: "text",

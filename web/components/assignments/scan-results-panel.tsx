@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import axios from "axios";
 import { Loader2Icon, ScanSearchIcon, SparklesIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
+import { apiErrorMessage } from "@/lib/api-error";
+import { detectorLabel } from "@/lib/scan-scoring";
 import { cn } from "@/lib/utils";
 import type { AiScanResult, AssignmentDoc } from "@/types/assignment";
 import {
@@ -16,14 +17,7 @@ import {
 } from "@/zustand/stores/assignments-store";
 import { useUserActions, useUserSettings } from "@/zustand/stores/user-store";
 import { AiScoreRing } from "./ai-score-ring";
-
-function getApiErrorMessage(err: unknown, fallback: string) {
-  if (axios.isAxiosError(err)) {
-    const msg = err.response?.data?.error?.message;
-    if (typeof msg === "string" && msg.trim()) return msg;
-  }
-  return fallback;
-}
+import { useSaveNow } from "./use-assignment-saving";
 
 // Slide-over AI detection scan results panel matching Figcraft 02i
 export function ScanResultsPanel() {
@@ -34,6 +28,7 @@ export function ScanResultsPanel() {
   const settings = useUserSettings();
   const actions = useAssignmentsActions();
   const userActions = useUserActions();
+  const saveNow = useSaveNow();
   const [rewritingId, setRewritingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,17 +41,18 @@ export function ScanResultsPanel() {
 
   const runScanAgain = async () => {
     setError(null);
+    if (!(await saveNow())) return;
     actions.scanStarted();
     try {
       const { data } = await api.post<{ scan: AiScanResult }>(
         `/assignments/${assignment.id}/scan`,
-        { doc: assignment.doc },
+        {},
       );
       actions.scanCompleted(data.scan);
       userActions.creditsSpent(2);
     } catch (err) {
       actions.scanFailed();
-      setError(getApiErrorMessage(err, "Scan failed. Please try again."));
+      setError(apiErrorMessage(err, "Scan failed. Please try again."));
     }
   };
 
@@ -64,6 +60,11 @@ export function ScanResultsPanel() {
     setError(null);
     setRewritingId(blockId);
     actions.humanizeStarted();
+    if (!(await saveNow())) {
+      actions.humanizeFailed();
+      setRewritingId(null);
+      return;
+    }
     try {
       const { data } = await api.post<{ doc: AssignmentDoc; engine: string }>(
         `/assignments/${assignment.id}/humanize`,
@@ -72,14 +73,13 @@ export function ScanResultsPanel() {
           tone: settings.humanizerDefaults.tone || "university",
           strength: settings.humanizerDefaults.strength || "balanced",
           keepCitations: settings.humanizerDefaults.keepCitations,
-          doc: assignment.doc,
         },
       );
       actions.humanizeCompleted(data.doc, data.engine);
       userActions.creditsSpent(3);
     } catch (err) {
       actions.humanizeFailed();
-      setError(getApiErrorMessage(err, "Could not rewrite paragraph."));
+      setError(apiErrorMessage(err, "Could not rewrite paragraph."));
     } finally {
       setRewritingId(null);
     }
@@ -113,7 +113,7 @@ export function ScanResultsPanel() {
         {isScanning ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
             <Loader2Icon className="size-7 animate-spin text-muted-foreground" />
-            <p className="text-sm font-medium">Scanning with Sapling AI…</p>
+            <p className="text-sm font-medium">Scanning for AI writing…</p>
             <p className="text-xs text-muted-foreground">
               Checking sentence-level AI probability across your document.
             </p>
@@ -122,7 +122,7 @@ export function ScanResultsPanel() {
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
             <p className="text-sm font-medium">No scan yet</p>
             <p className="text-xs text-muted-foreground">
-              Run a Sapling AI detection scan to inspect each paragraph.
+              Run an AI detection scan to inspect each paragraph.
             </p>
             <Button
               onClick={runScanAgain}
@@ -145,11 +145,11 @@ export function ScanResultsPanel() {
                 <p
                   className={cn(
                     "text-base font-semibold",
-                    scan.aiPct < 25
+                    scan.verdict === "Likely human"
                       ? "text-emerald-600 dark:text-emerald-400"
-                      : scan.aiPct < 60
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-destructive",
+                      : scan.verdict === "Likely AI"
+                        ? "text-destructive"
+                        : "text-amber-600 dark:text-amber-400",
                   )}
                 >
                   {scan.verdict}
@@ -163,8 +163,14 @@ export function ScanResultsPanel() {
                     </p>
                   )}
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {scan.textWords.toLocaleString()} words · Sapling AI Detector
+                  {scan.textWords.toLocaleString()} words ·{" "}
+                  {detectorLabel(scan.provider)}
                 </p>
+                {scan.feedback && !scan.feedback.startsWith(scan.verdict) && (
+                  <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                    {scan.feedback}
+                  </p>
+                )}
               </div>
             </div>
 

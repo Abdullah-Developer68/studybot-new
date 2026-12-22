@@ -1,24 +1,27 @@
 import "server-only";
-import { generateText } from "ai";
+import { generateText, type ModelMessage } from "ai";
 import {
   createOpenRouter,
   type OpenRouterChatSettings,
 } from "@openrouter/ai-sdk-provider";
+import type { ModelInput } from "@/types/model";
 
-type FreeLlmModelSpec = {
+type LlmModelSpec = {
   id: string;
   openrouterId: string;
-  provider: "nvidia" | "openrouter" | "liquid";
+  provider: "meta" | "nvidia" | "openrouter" | "liquid";
   name: string;
   description: string;
   costTier: 1 | 2 | 3;
   capabilities: Array<"images" | "reasoning" | "web">;
+  // Raw files this model can take; anything else is sent as text
+  inputs: ModelInput[];
   defaultFav: boolean;
   mandatoryReasoning?: boolean;
 };
 
 // Verified live $0 / :free OpenRouter LLM models
-export const FREE_LLM_MODELS: readonly FreeLlmModelSpec[] = [
+export const FREE_LLM_MODELS: readonly LlmModelSpec[] = [
   {
     id: "nemotron-3-5-super-vl",
     openrouterId: "nvidia/nemotron-3.5-super-vl:free",
@@ -27,6 +30,7 @@ export const FREE_LLM_MODELS: readonly FreeLlmModelSpec[] = [
     description: "Fast multimodal default for study help, slides and essays",
     costTier: 1,
     capabilities: ["images", "reasoning"],
+    inputs: ["image", "video"],
     defaultFav: true,
   },
   {
@@ -37,6 +41,7 @@ export const FREE_LLM_MODELS: readonly FreeLlmModelSpec[] = [
     description: "High-speed 1M-context model for notes and long PDFs",
     costTier: 1,
     capabilities: ["reasoning"],
+    inputs: [],
     defaultFav: true,
   },
   {
@@ -47,6 +52,7 @@ export const FREE_LLM_MODELS: readonly FreeLlmModelSpec[] = [
     description: "Deep reasoning for coding, maths and research essays",
     costTier: 2,
     capabilities: ["reasoning"],
+    inputs: [],
     defaultFav: true,
   },
   {
@@ -57,6 +63,7 @@ export const FREE_LLM_MODELS: readonly FreeLlmModelSpec[] = [
     description: "Automatically routes to an available free OpenRouter model",
     costTier: 1,
     capabilities: ["images", "reasoning"],
+    inputs: ["image"],
     defaultFav: true,
   },
   {
@@ -67,6 +74,7 @@ export const FREE_LLM_MODELS: readonly FreeLlmModelSpec[] = [
     description: "Multimodal reasoning across text, images and lecture media",
     costTier: 1,
     capabilities: ["images", "reasoning"],
+    inputs: ["image", "audio", "video"],
     defaultFav: false,
     mandatoryReasoning: true,
   },
@@ -78,13 +86,38 @@ export const FREE_LLM_MODELS: readonly FreeLlmModelSpec[] = [
     description: "Lightweight model for quick checks and concise summaries",
     costTier: 1,
     capabilities: ["reasoning"],
+    inputs: [],
     defaultFav: false,
     mandatoryReasoning: true,
   },
 ] as const;
 
-export const DEFAULT_FREE_MODEL_ID = FREE_LLM_MODELS[0].id;
-export const DEFAULT_FREE_OPENROUTER_MODEL = FREE_LLM_MODELS[0].openrouterId;
+// Optional paid model users can pick. Blocked in some regions, so the free models stay as fallbacks.
+export const MUSE_EMBER_MODEL: LlmModelSpec = {
+  id: "muse-ember-1-1",
+  openrouterId: "meta/muse-ember-1.1",
+  provider: "meta",
+  name: "Muse Ember 1.1",
+  description:
+    "Meta's 1M-context model that reads PDFs, images, audio and video",
+  costTier: 1,
+  capabilities: ["images", "reasoning"],
+  inputs: ["image", "file", "audio", "video"],
+  defaultFav: true,
+  mandatoryReasoning: true,
+};
+
+// Every model users can pick; the free default comes first
+export const LLM_MODELS: readonly LlmModelSpec[] = [
+  ...FREE_LLM_MODELS,
+  MUSE_EMBER_MODEL,
+];
+
+// Nemotron 3.5 Super VL: free, 1M context, reads images and video
+export const PRIMARY_LLM_MODEL = FREE_LLM_MODELS[0];
+
+export const DEFAULT_MODEL_ID = PRIMARY_LLM_MODEL.id;
+export const DEFAULT_OPENROUTER_MODEL = PRIMARY_LLM_MODEL.openrouterId;
 
 // Ordered fastest-first for automatic fallback across free LLM models
 export const FREE_FALLBACK_MODELS: readonly string[] = FREE_LLM_MODELS.map(
@@ -99,12 +132,12 @@ export const FREE_EMBEDDING_MODELS = [
 
 export const DEFAULT_FREE_EMBEDDING_MODEL = FREE_EMBEDDING_MODELS[0];
 
-const FREE_LLM_BY_SLUG = new Map<string, FreeLlmModelSpec>(
-  FREE_LLM_MODELS.map((m) => [m.id, m]),
+const LLM_BY_SLUG = new Map<string, LlmModelSpec>(
+  LLM_MODELS.map((m) => [m.id, m]),
 );
 
-const FREE_LLM_BY_OPENROUTER_ID = new Map<string, FreeLlmModelSpec>(
-  FREE_LLM_MODELS.map((m) => [m.openrouterId, m]),
+const LLM_BY_OPENROUTER_ID = new Map<string, LlmModelSpec>(
+  LLM_MODELS.map((m) => [m.openrouterId, m]),
 );
 
 const FREE_EMBEDDING_SET = new Set<string>(FREE_EMBEDDING_MODELS);
@@ -121,7 +154,7 @@ const LEGACY_MODEL_ALIASES: Record<string, string> = {
 };
 
 export function isFreeOpenRouterModel(modelId: string): boolean {
-  return FREE_LLM_BY_OPENROUTER_ID.has(modelId);
+  return FREE_FALLBACK_MODELS.includes(modelId);
 }
 
 export function isFreeOpenRouterEmbeddingModel(modelId: string): boolean {
@@ -152,20 +185,20 @@ export function getOpenRouter() {
   return createOpenRouter({ apiKey });
 }
 
-// Always resolves to a verified $0 / :free OpenRouter LLM id (never paid models or :online)
+// Resolves to an allowlisted free OpenRouter LLM id (never :online)
 export function resolveOpenRouterModelId(
   modelId: string | null | undefined,
   webSearch = false,
 ): string {
-  // Never append paid :online suffixes; keep all requests strictly on free models
+  // Never append paid :online suffixes; keep requests on configured models
   void webSearch;
-  if (!modelId) return DEFAULT_FREE_OPENROUTER_MODEL;
+  if (!modelId) return DEFAULT_OPENROUTER_MODEL;
   const trimmed = modelId.trim();
-  const bySlug = FREE_LLM_BY_SLUG.get(trimmed);
+  const bySlug = LLM_BY_SLUG.get(trimmed);
   if (bySlug) return bySlug.openrouterId;
-  if (FREE_LLM_BY_OPENROUTER_ID.has(trimmed)) return trimmed;
+  if (LLM_BY_OPENROUTER_ID.has(trimmed)) return trimmed;
   if (LEGACY_MODEL_ALIASES[trimmed]) return LEGACY_MODEL_ALIASES[trimmed];
-  return DEFAULT_FREE_OPENROUTER_MODEL;
+  return DEFAULT_OPENROUTER_MODEL;
 }
 
 export function resolveOpenRouterEmbeddingModelId(
@@ -177,11 +210,11 @@ export function resolveOpenRouterEmbeddingModelId(
   return DEFAULT_FREE_EMBEDDING_MODEL;
 }
 
-// Disables verbose reasoning where supported so free models stream fast instead of hitting token limits
+// Disables verbose reasoning where supported so models stream fast instead of hitting token limits
 export function getOpenRouterModelOptions(
   openrouterId: string,
 ): OpenRouterChatSettings {
-  const spec = FREE_LLM_BY_OPENROUTER_ID.get(openrouterId);
+  const spec = LLM_BY_OPENROUTER_ID.get(openrouterId);
   if (spec?.mandatoryReasoning) {
     return { reasoning: { effort: "minimal" } };
   }
@@ -196,28 +229,61 @@ export function buildCandidateModels(
   return Array.from(new Set([primary, ...FREE_FALLBACK_MODELS]));
 }
 
-// Calls generateText across verified free fallback models with bounded timeouts
+// Moves models that can read the attached file types to the front, keeping order otherwise
+export function rankCandidatesForInputs(
+  candidates: string[],
+  needed: ReadonlySet<ModelInput>,
+): string[] {
+  if (needed.size === 0) return candidates;
+  const score = (id: string) => {
+    const inputs = getModelInputs(id);
+    return [...needed].filter((i) => inputs.has(i)).length;
+  };
+  return candidates
+    .map((id, index) => ({ id, index, score: score(id) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((c) => c.id);
+}
+
+// Input types are from OpenRouter's /models input_modalities; unknown models get text only
+export function getModelInputs(openrouterId: string): ReadonlySet<ModelInput> {
+  return new Set(LLM_BY_OPENROUTER_ID.get(openrouterId)?.inputs ?? []);
+}
+
+// Calls generateText across configured model and free fallbacks with bounded timeouts
 export async function generateTextWithFallback(params: {
   modelId?: string | null;
   system: string;
   prompt?: string;
-  messages?: Array<{ role: "user" | "assistant"; content: string }>;
+  messages?: ModelMessage[];
+  // Builds messages per model, so files only go to models that can read them
+  buildMessages?: (openrouterId: string) => Promise<ModelMessage[]>;
+  // File types in the messages, used to try capable models first
+  inputs?: ReadonlySet<ModelInput>;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  // Answers cut off at the token limit don't count
+  complete?: boolean;
 }) {
   const openrouter = getOpenRouter();
-  const candidates = buildCandidateModels(params.modelId, false);
+  const candidates = rankCandidatesForInputs(
+    buildCandidateModels(params.modelId, false),
+    params.inputs ?? new Set(),
+  );
   const timeoutMs = params.timeoutMs ?? 25_000;
   let lastError: unknown = null;
 
   for (const candidate of candidates) {
     try {
       const model = openrouter(candidate, getOpenRouterModelOptions(candidate));
-      const result = params.messages
+      const messages = params.buildMessages
+        ? await params.buildMessages(candidate)
+        : params.messages;
+      const result = messages
         ? await generateText({
             model,
             system: params.system,
-            messages: params.messages,
+            messages,
             maxOutputTokens: params.maxOutputTokens ?? 2048,
             maxRetries: 0,
             abortSignal: AbortSignal.timeout(timeoutMs),
@@ -230,6 +296,9 @@ export async function generateTextWithFallback(params: {
             maxRetries: 0,
             abortSignal: AbortSignal.timeout(timeoutMs),
           });
+      if (params.complete && result.finishReason === "length") {
+        throw new Error("The answer was cut off because the text is too long");
+      }
       if (result.text.trim().length > 0) {
         return result.text.trim();
       }
@@ -245,7 +314,7 @@ export async function generateTextWithFallback(params: {
     }
   }
 
-  throw lastError ?? new Error("All free OpenRouter models failed to respond");
+  throw lastError ?? new Error("All OpenRouter models failed to respond");
 }
 
 // Generates text embeddings using only verified $0 / :free OpenRouter embedding models

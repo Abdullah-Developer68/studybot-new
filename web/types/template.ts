@@ -1,3 +1,5 @@
+import type { PageStyle } from "./layout";
+
 export type TemplateCategory = "essay" | "lab_report" | "report" | "cover_page";
 
 export type TemplateFieldSource =
@@ -28,10 +30,14 @@ export type TemplatePageSetup = {
   headerRight: string;
   footerLeft: string;
   footerRight: string;
+  // Title, name and course on a page of their own; guessed from the description when unset
+  coverPage?: boolean;
 };
 
 export type TemplateBody = {
   markdown: string;
+  // True when an uploaded template marks where the assignment goes with {{content}}
+  hasContentSlot?: boolean;
 };
 
 export type TemplateItem = {
@@ -42,10 +48,16 @@ export type TemplateItem = {
   category: TemplateCategory;
   body: TemplateBody;
   pageSetup: TemplatePageSetup;
+  // Made from an uploaded file, which decides its layout
+  hasFile: boolean;
   starred: boolean;
   isDefault: boolean;
   usageCount: number;
   fields: TemplateFieldItem[];
-  sourceFormat?: string | null;
   updatedAt: string;
+};
+
+export type TemplateDetail = TemplateItem & {
+  // Look of an uploaded template's pages; null when the page setup decides
+  pageStyle: PageStyle | null;
 };

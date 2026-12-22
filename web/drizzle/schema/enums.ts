@@ -40,6 +40,7 @@ export const messageRoleEnum = pgEnum("message_role", [
   "system",
 ]);
 
+// New values are only appended so existing rows keep working
 export const fileKindEnum = pgEnum("file_kind", [
   "pdf",
   "docx",
@@ -53,6 +54,27 @@ export const fileKindEnum = pgEnum("file_kind", [
   "webp",
   "heic",
   "svg",
+  "odt",
+  "ods",
+  "odp",
+  "rtf",
+  "csv",
+  "txt",
+  "html",
+  "epub",
+  "tex",
+  "avif",
+  "mp3",
+  "wav",
+  "m4a",
+  "aac",
+  "ogg",
+  "flac",
+  "aiff",
+  "mp4",
+  "webm",
+  "mov",
+  "mpeg",
 ]);
 
 export const parseStatusEnum = pgEnum("parse_status", [

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import {
-  DEFAULT_FREE_MODEL_ID,
+  DEFAULT_MODEL_ID,
   PROVIDER_NAMES,
   models as fallbackModels,
   providers as fallbackProviders,
@@ -53,14 +53,14 @@ function pickSelectedModelId(
     models.find((m) => m.favourite && !m.locked)?.id ??
     models.find((m) => !m.locked)?.id ??
     models[0]?.id ??
-    DEFAULT_FREE_MODEL_ID
+    DEFAULT_MODEL_ID
   );
 }
 
 const useModelsStore = create<ModelsStore>()((set) => ({
   models: fallbackModels,
   providers: fallbackProviders,
-  selectedModelId: DEFAULT_FREE_MODEL_ID,
+  selectedModelId: DEFAULT_MODEL_ID,
   isPickerOpen: false,
   pickerQuery: "",
   pickerFilter: "favourites",

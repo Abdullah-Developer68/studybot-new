@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_FREE_EMBEDDING_MODEL,
-  DEFAULT_FREE_MODEL_ID,
-  DEFAULT_FREE_OPENROUTER_MODEL,
+  DEFAULT_MODEL_ID,
+  DEFAULT_OPENROUTER_MODEL,
   FREE_EMBEDDING_MODELS,
   FREE_FALLBACK_MODELS,
   FREE_LLM_MODELS,
+  LLM_MODELS,
+  PRIMARY_LLM_MODEL,
   buildCandidateModels,
   embedTextsWithFallback,
   getOpenRouterModelOptions,
   isFreeOpenRouterEmbeddingModel,
   isFreeOpenRouterModel,
   resolveOpenRouterEmbeddingModelId,
+  rankCandidatesForInputs,
   resolveOpenRouterModelId,
 } from "@/lib/openrouter";
 
@@ -31,7 +34,15 @@ describe("OpenRouter free model configuration", () => {
     vi.restoreAllMocks();
   });
 
-  it("exposes only free LLM and free embedding models", () => {
+  it("defaults to free Nemotron 3.5 Super VL and offers Muse Ember as an option", () => {
+    expect(DEFAULT_MODEL_ID).toBe("nemotron-3-5-super-vl");
+    expect(DEFAULT_OPENROUTER_MODEL).toBe("nvidia/nemotron-3.5-super-vl:free");
+    expect(LLM_MODELS[0]).toEqual(PRIMARY_LLM_MODEL);
+    expect(LLM_MODELS.map((m) => m.openrouterId)).toEqual([
+      ...FREE_LLM_MODELS.map((m) => m.openrouterId),
+      "meta/muse-ember-1.1",
+    ]);
+    expect(isFreeOpenRouterModel("meta/muse-ember-1.1")).toBe(false);
     expect(FREE_LLM_MODELS.length).toBeGreaterThanOrEqual(4);
     for (const model of FREE_LLM_MODELS) {
       expect(
@@ -54,12 +65,19 @@ describe("OpenRouter free model configuration", () => {
     ).toBe(false);
   });
 
-  it("resolves slugs, free openrouter IDs, legacy aliases, and blocks paid models", () => {
+  it("resolves slugs, free openrouter IDs, legacy aliases, and blocks unlisted paid models", () => {
     expect(resolveOpenRouterModelId(undefined)).toBe(
-      DEFAULT_FREE_OPENROUTER_MODEL,
+      "nvidia/nemotron-3.5-super-vl:free",
     );
-    expect(resolveOpenRouterModelId(DEFAULT_FREE_MODEL_ID)).toBe(
-      DEFAULT_FREE_OPENROUTER_MODEL,
+    expect(resolveOpenRouterModelId(DEFAULT_MODEL_ID)).toBe(
+      DEFAULT_OPENROUTER_MODEL,
+    );
+    // Muse Ember stays selectable by slug or OpenRouter id
+    expect(resolveOpenRouterModelId("muse-ember-1-1")).toBe(
+      "meta/muse-ember-1.1",
+    );
+    expect(resolveOpenRouterModelId("meta/muse-ember-1.1")).toBe(
+      "meta/muse-ember-1.1",
     );
     expect(resolveOpenRouterModelId("nemotron-3-5-lightning")).toBe(
       "nvidia/nemotron-3.5-lightning:free",
@@ -68,10 +86,13 @@ describe("OpenRouter free model configuration", () => {
     expect(resolveOpenRouterModelId("gpt-6-luna")).toBe(
       "nvidia/nemotron-3.5-super-vl:free",
     );
-    // Paid or unknown model IDs must fall back to a verified free model
+    // Unlisted paid or unknown model IDs fall back to the default model without :online
     expect(resolveOpenRouterModelId("openai/gpt-4o", true)).toBe(
-      DEFAULT_FREE_OPENROUTER_MODEL,
+      DEFAULT_OPENROUTER_MODEL,
     );
+    expect(
+      resolveOpenRouterModelId("muse-ember-1-1", true).endsWith(":online"),
+    ).toBe(false);
     expect(
       resolveOpenRouterModelId("nemotron-3-5-super-vl", true).endsWith(
         ":online",
@@ -91,7 +112,7 @@ describe("OpenRouter free model configuration", () => {
     ).toBe(DEFAULT_FREE_EMBEDDING_MODEL);
   });
 
-  it("configures reasoning options to prevent free-model token exhaustion", () => {
+  it("configures reasoning options to prevent token exhaustion", () => {
     expect(
       getOpenRouterModelOptions("nvidia/nemotron-3.5-super-vl:free"),
     ).toEqual({ reasoning: { enabled: false, effort: "none" } });
@@ -100,12 +121,23 @@ describe("OpenRouter free model configuration", () => {
     });
   });
 
-  it("builds deduplicated free-only candidate fallback lists", () => {
-    const candidates = buildCandidateModels("nemotron-3-ultra");
-    expect(candidates[0]).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
-    expect(new Set(candidates).size).toBe(candidates.length);
-    expect(candidates.length).toBe(FREE_FALLBACK_MODELS.length);
-    for (const id of candidates) {
+  it("builds deduplicated candidate fallback lists", () => {
+    // Picking Muse Ember tries it first, then falls back to every free model
+    const museCandidates = buildCandidateModels("muse-ember-1-1");
+    expect(museCandidates).toEqual([
+      "meta/muse-ember-1.1",
+      ...FREE_FALLBACK_MODELS,
+    ]);
+
+    const defaultCandidates = buildCandidateModels(undefined);
+    expect(defaultCandidates[0]).toBe("nvidia/nemotron-3.5-super-vl:free");
+    expect(defaultCandidates).toEqual([...FREE_FALLBACK_MODELS]);
+
+    const freeCandidates = buildCandidateModels("nemotron-3-ultra");
+    expect(freeCandidates[0]).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+    expect(new Set(freeCandidates).size).toBe(freeCandidates.length);
+    expect(freeCandidates.length).toBe(FREE_FALLBACK_MODELS.length);
+    for (const id of freeCandidates) {
       expect(isFreeOpenRouterModel(id)).toBe(true);
     }
   });
@@ -144,5 +176,17 @@ describe("OpenRouter free model configuration", () => {
     await expect(embedTextsWithFallback({ input: "test" })).rejects.toThrow(
       "OPENROUTER_API_KEY is not configured",
     );
+  });
+
+  it("tries models that can read attached files first", () => {
+    const candidates = buildCandidateModels("nemotron-3-5-lightning");
+    const ranked = rankCandidatesForInputs(candidates, new Set(["image"]));
+    expect(ranked.slice(0, 3)).toEqual([
+      "nvidia/nemotron-3.5-super-vl:free",
+      "openrouter/free",
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    ]);
+    expect(ranked.at(-1)).toBe("liquid/lfm-3-1.7b:free");
+    expect(rankCandidatesForInputs(candidates, new Set())).toEqual(candidates);
   });
 });

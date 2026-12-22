@@ -41,6 +41,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api-client";
+import { TEMPLATE_ACCEPT } from "@/lib/file-kinds";
 import { cn } from "@/lib/utils";
 import type { AssignmentSummary } from "@/types/assignment";
 import type { TemplateCategory, TemplateItem } from "@/types/template";
@@ -723,8 +724,9 @@ export function TemplatesGallery() {
           <DialogHeader>
             <DialogTitle>Upload template</DialogTitle>
             <DialogDescription>
-              Upload a DOCX, PDF, or Markdown file. StudyBot converts it into an
-              editable Markdown template.
+              Upload a Word, PDF, OpenDocument, RTF, Markdown or text file. Type{" "}
+              {"{{content}}"} where the assignment should go and fields like{" "}
+              {"{{paper_title}}"} or {"{{student_name}}"} anywhere else.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 py-2">
@@ -751,7 +753,7 @@ export function TemplatesGallery() {
             <input
               ref={uploadInputRef}
               type="file"
-              accept=".docx,.pdf,.md,.txt"
+              accept={TEMPLATE_ACCEPT}
               onChange={handleUploadFile}
               className="hidden"
             />
@@ -770,7 +772,7 @@ export function TemplatesGallery() {
                 {submitting ? "Converting file…" : "Click to choose a file"}
               </p>
               <p className="text-xs text-muted-foreground">
-                Supports .docx, .pdf, and .md up to 10 MB
+                DOCX, PDF, ODT, RTF, MD, TXT and more, up to 10 MB
               </p>
             </button>
           </div>

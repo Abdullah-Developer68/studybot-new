@@ -33,6 +33,7 @@ import {
   useIsWorkspaceHydrated,
   useUserActions,
 } from "@/zustand/stores/user-store";
+import { ExportDialog } from "./export-dialog";
 
 type BootstrapResponse = {
   user: User;
@@ -104,7 +105,12 @@ export function WorkspaceHydrator() {
     setTheme,
   ]);
 
-  return <ShareDialog />;
+  return (
+    <>
+      <ShareDialog />
+      <ExportDialog />
+    </>
+  );
 }
 
 function ShareDialog() {

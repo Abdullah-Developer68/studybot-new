@@ -71,11 +71,11 @@ export function ModelSelector() {
   const trigger = (
     <Button
       variant="ghost"
-      className="h-8 gap-1.5 rounded-full px-3 text-[13px] text-muted-foreground"
+      className="h-8 min-w-0 shrink gap-1.5 rounded-full px-2 text-[13px] text-muted-foreground sm:px-3"
       aria-label={`Model: ${selected.name}`}
     >
-      {selected.name}
-      <ChevronDownIcon className="size-3.5" strokeWidth={1.75} />
+      <span className="truncate">{selected.name}</span>
+      <ChevronDownIcon className="size-3.5 shrink-0" strokeWidth={1.75} />
     </Button>
   );
 
@@ -131,7 +131,9 @@ function ModelPicker() {
     <div
       className={cn(
         "flex min-h-0 flex-col text-foreground",
-        isMobile ? "max-h-[calc(85vh-24px)]" : "max-h-[min(640px,70vh)]",
+        isMobile
+          ? "max-h-[calc(85vh-24px)]"
+          : "max-h-[min(640px,70vh,var(--radix-popover-content-available-height))]",
       )}
     >
       {user.planTier !== "max" && hasLockedModels && (

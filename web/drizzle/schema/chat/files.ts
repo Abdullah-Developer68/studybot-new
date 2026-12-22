@@ -23,7 +23,9 @@ export const files = pgTable(
     kind: fileKindEnum("kind").notNull(),
     name: text("name").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    // Path of the raw file in the Supabase Storage "chat-uploads" bucket
     r2Key: text("r2_key").notNull().unique(),
+    // Markdown from officeparser (documents and PDFs only)
     extractedText: text("extracted_text"),
     parseStatus: parseStatusEnum("parse_status").notNull().default("pending"),
     createdAt: timestamp("created_at", { withTimezone: true })

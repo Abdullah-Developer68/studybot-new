@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Loader2Icon } from "lucide-react";
 import { Streamdown } from "streamdown";
+import { SharedDocument } from "@/components/assignments/shared-document";
 import { StudyBotMark } from "@/components/global/brand";
 import { ThemeToggle } from "@/components/global/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
-import type { AssignmentDoc, DocBlock } from "@/types/assignment";
+import type { SharedAssignment } from "@/types/assignment";
 
 type SharedPayload =
   | {
@@ -19,113 +20,7 @@ type SharedPayload =
       course: string | null;
       messages: Array<{ id: string; role: string; text: string }>;
     }
-  | {
-      kind: "assignment";
-      title: string;
-      course: string | null;
-      doc: AssignmentDoc;
-      aiScore: number | null;
-    };
-
-function renderDocBlock(block: DocBlock) {
-  if (block.type === "title") {
-    return (
-      <h1 key={block.id} className="text-2xl font-bold">
-        {block.text}
-      </h1>
-    );
-  }
-  if (block.type === "heading") {
-    return (
-      <h2 key={block.id} className="mt-2 text-lg font-semibold">
-        {block.text}
-      </h2>
-    );
-  }
-  if (block.type === "bullet") {
-    return (
-      <div
-        key={block.id}
-        className="flex gap-2.5 pl-4 text-[15px] leading-[1.8]"
-      >
-        <span aria-hidden="true">•</span>
-        <span>{block.text}</span>
-      </div>
-    );
-  }
-  if (block.type === "numbered") {
-    return (
-      <p key={block.id} className="pl-4 text-[15px] leading-[1.8]">
-        {block.text}
-      </p>
-    );
-  }
-  if (block.type === "page_break") {
-    return (
-      <div
-        key={block.id}
-        className="my-4 flex items-center gap-3 font-sans text-xs text-muted-foreground"
-      >
-        <span className="h-px flex-1 border-t border-dashed border-border" />
-        <span>Page break</span>
-        <span className="h-px flex-1 border-t border-dashed border-border" />
-      </div>
-    );
-  }
-  if (block.type === "table" && Array.isArray(block.rows)) {
-    return (
-      <div key={block.id} className="my-2 overflow-x-auto font-sans">
-        <table className="w-full border-collapse text-sm">
-          <tbody>
-            {block.rows.map((row, rowIdx) => (
-              <tr key={rowIdx}>
-                {row.map((cell, cellIdx) =>
-                  rowIdx === 0 ? (
-                    <th
-                      key={cellIdx}
-                      className="border border-border bg-muted px-3 py-2 text-left font-semibold"
-                    >
-                      {cell}
-                    </th>
-                  ) : (
-                    <td
-                      key={cellIdx}
-                      className="border border-border px-3 py-2 align-top"
-                    >
-                      {cell}
-                    </td>
-                  ),
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-  if (block.type === "image" && block.imageUrl) {
-    return (
-      <figure key={block.id} className="my-3 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={block.imageUrl}
-          alt={block.imageAlt || block.text || "Figure"}
-          className="mx-auto max-w-full rounded-lg"
-        />
-        {(block.imageAlt || block.text) && (
-          <figcaption className="mt-1.5 font-sans text-xs text-muted-foreground">
-            {block.imageAlt || block.text}
-          </figcaption>
-        )}
-      </figure>
-    );
-  }
-  return (
-    <p key={block.id} className="text-[15px] leading-[1.8]">
-      {block.text}
-    </p>
-  );
-}
+  | SharedAssignment;
 
 function ShareContent() {
   const params = useParams<{ token: string | string[] }>();
@@ -179,7 +74,7 @@ function ShareContent() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[820px] px-5 py-10">
+      <main className="mx-auto max-w-[840px] px-3 py-10 sm:px-5">
         {error ? (
           <p className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
             {error}
@@ -229,22 +124,7 @@ function ShareContent() {
                 </Badge>
               )}
             </div>
-            <div className="rounded-xl border border-border bg-card px-8 py-10 font-serif shadow-xs">
-              {data.doc?.metaLine && (
-                <p className="mb-5 font-sans text-xs text-muted-foreground">
-                  {data.doc.metaLine}
-                </p>
-              )}
-              <div className="flex flex-col gap-4">
-                {(data.doc?.blocks ?? []).length === 0 ? (
-                  <p className="font-sans text-sm text-muted-foreground">
-                    This assignment has no content yet.
-                  </p>
-                ) : (
-                  (data.doc?.blocks ?? []).map(renderDocBlock)
-                )}
-              </div>
-            </div>
+            <SharedDocument assignment={data} />
           </div>
         )}
       </main>

@@ -2,6 +2,8 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { db } from "@/drizzle";
 import { assignments, chats, messages, shareLinks } from "@/drizzle/schema";
+import { assignmentDetail } from "@/lib/assignment-docs";
+import type { SharedAssignment } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ token: string }> };
 
@@ -69,13 +71,30 @@ export async function GET(_req: NextRequest, ctx: RouteCtx) {
         { status: 404 },
       );
     }
-    return Response.json({
+    const detail = await assignmentDetail(assignment);
+    // Visitors aren't signed in, so pictures are opened through this link
+    const shared = (markdown: string) =>
+      markdown.replaceAll(
+        "/api/files/",
+        `/api/share/${encodeURIComponent(token)}/files/`,
+      );
+    const payload: SharedAssignment = {
       kind: "assignment",
-      title: assignment.title,
-      course: assignment.course,
-      doc: assignment.doc,
-      aiScore: assignment.aiScore,
-    });
+      title: detail.title,
+      course: detail.course,
+      aiScore: detail.aiScore,
+      doc: {
+        ...detail.doc,
+        blocks: [],
+        markdown: shared(detail.doc.markdown ?? ""),
+      },
+      pageStyle: detail.pageStyle,
+      fileLayout: detail.fileLayout && {
+        ...detail.fileLayout,
+        markdown: shared(detail.fileLayout.markdown),
+      },
+    };
+    return Response.json(payload);
   }
 
   return Response.json(

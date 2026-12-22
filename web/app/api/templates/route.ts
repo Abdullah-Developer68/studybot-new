@@ -3,6 +3,8 @@ import { z } from "zod";
 import { db } from "@/drizzle";
 import { templateFields, templates, userSettings } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { templateColumns, templateItem } from "@/lib/template-item";
+import { starredTemplateIds } from "@/lib/template-stars";
 import type { TemplatePageSetup } from "@/types/template";
 
 const createTemplateSchema = z.object({
@@ -36,9 +38,9 @@ const createTemplateSchema = z.object({
 
 export const GET = withSession(async (_req, _ctx, session) => {
   const userId = session.user.id;
-  const [tplRows, fieldRows, [settingsRow]] = await Promise.all([
+  const [tplRows, fieldRows, [settingsRow], stars] = await Promise.all([
     db
-      .select()
+      .select(templateColumns)
       .from(templates)
       .where(or(isNull(templates.userId), eq(templates.userId, userId)))
       .orderBy(desc(templates.usageCount), desc(templates.updatedAt)),
@@ -48,6 +50,7 @@ export const GET = withSession(async (_req, _ctx, session) => {
       .from(userSettings)
       .where(eq(userSettings.userId, userId))
       .limit(1),
+    starredTemplateIds(userId),
   ]);
 
   const fieldsByTpl = new Map<string, typeof fieldRows>();
@@ -58,29 +61,12 @@ export const GET = withSession(async (_req, _ctx, session) => {
   }
 
   return Response.json({
-    templates: tplRows.map((t) => ({
-      id: t.id,
-      userId: t.userId,
-      name: t.name,
-      description: t.description,
-      category: t.category,
-      body: t.body as { markdown: string },
-      pageSetup: t.pageSetup as TemplatePageSetup,
-      starred: t.starred,
-      isDefault: settingsRow?.defaultTemplateId === t.id,
-      usageCount: t.usageCount,
-      fields: (fieldsByTpl.get(t.id) ?? [])
-        .sort((a, b) => a.position - b.position)
-        .map((f) => ({
-          id: f.id,
-          key: f.key,
-          label: f.label,
-          fillFrom: f.fillFrom,
-          required: f.required,
-          position: f.position,
-        })),
-      updatedAt: t.updatedAt.toISOString(),
-    })),
+    templates: tplRows.map((t) =>
+      templateItem(t, fieldsByTpl.get(t.id) ?? [], {
+        starred: stars.has(t.id),
+        isDefault: settingsRow?.defaultTemplateId === t.id,
+      }),
+    ),
   });
 });
 
@@ -146,7 +132,6 @@ export const POST = withSession(async (req, _ctx, session) => {
       category: parsed.data.category,
       body: { markdown },
       pageSetup,
-      starred: false,
     })
     .returning();
 
@@ -169,20 +154,10 @@ export const POST = withSession(async (req, _ctx, session) => {
 
   return Response.json(
     {
-      template: {
-        id: created.id,
-        userId: created.userId,
-        name: created.name,
-        description: created.description,
-        category: created.category,
-        body: { markdown },
-        pageSetup,
-        starred: created.starred,
+      template: templateItem(created, savedFields, {
+        starred: false,
         isDefault: false,
-        usageCount: created.usageCount,
-        fields: savedFields,
-        updatedAt: created.updatedAt.toISOString(),
-      },
+      }),
     },
     { status: 201 },
   );

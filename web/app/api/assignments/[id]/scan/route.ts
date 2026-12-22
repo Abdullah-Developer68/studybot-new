@@ -2,13 +2,17 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/drizzle";
 import { aiScans, assignments, creditLedger } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
-import { detectAiWithSapling } from "@/lib/sapling";
+import { scanBlocks } from "@/lib/ai-text";
+import {
+  applyDocInput,
+  docInputSchema,
+  openAssignment,
+} from "@/lib/assignment-docs";
 import { isValidUuid } from "@/lib/utils";
-import type { AssignmentDoc } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ id: string }> };
 
-// Runs live Sapling AI Detector REST API against the assignment document
+// Scans the assignment with the configured AI detector (mock by default, or Sapling)
 export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   const { id } = await ctx.params;
   if (!isValidUuid(id)) {
@@ -34,11 +38,11 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
 
   // Allow client to pass latest unsaved doc so scan always reflects current editor text
   const body = await req.json().catch(() => ({}));
-  const doc =
-    (body?.doc as AssignmentDoc | undefined) ??
-    (assignment.doc as AssignmentDoc);
+  const input = docInputSchema.safeParse(body?.doc);
+  const saved = await openAssignment(assignment);
+  const doc = input.success ? applyDocInput(saved, input.data) : saved;
 
-  if (body?.doc) {
+  if (input.success) {
     await db
       .update(assignments)
       .set({ doc })
@@ -53,7 +57,20 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     .limit(1);
 
   try {
-    const result = await detectAiWithSapling(doc.blocks ?? []);
+    const result = await scanBlocks(doc.blocks ?? []);
+    // Nothing scorable: don't save a fake "100% human" result or charge credits
+    if (result.sentences.length === 0) {
+      return Response.json(
+        {
+          error: {
+            code: "TOO_SHORT",
+            message:
+              "Add a few full sentences (at least a short paragraph) before scanning.",
+          },
+        },
+        { status: 400 },
+      );
+    }
 
     const [saved] = await db
       .insert(aiScans)

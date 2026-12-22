@@ -1,47 +1,7 @@
-import { Extension, Node, mergeAttributes } from "@tiptap/core";
+import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { SentenceScore } from "@/types/assignment";
-
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    pageBreak: {
-      setPageBreak: () => ReturnType;
-    };
-  }
-}
-
-// Visual page break block node inside the Tiptap document
-export const PageBreak = Node.create({
-  name: "pageBreak",
-  group: "block",
-  atom: true,
-  selectable: true,
-
-  parseHTML() {
-    return [{ tag: 'div[data-page-break="true"]' }];
-  },
-
-  renderHTML({ HTMLAttributes }) {
-    return [
-      "div",
-      mergeAttributes(HTMLAttributes, {
-        "data-page-break": "true",
-        class: "tiptap-page-break",
-      }),
-      ["span", {}, "Page break"],
-    ];
-  },
-
-  addCommands() {
-    return {
-      setPageBreak:
-        () =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name }),
-    };
-  },
-});
 
 export const aiHighlightPluginKey = new PluginKey<SentenceScore[]>(
   "aiHighlight",
@@ -102,7 +62,7 @@ function buildDecorations(
           decorations.push(
             Decoration.inline(from, to, {
               class: cls,
-              title: `${Math.round(item.score)}% AI (Sapling)`,
+              title: `${Math.round(item.score)}% AI`,
             }),
           );
         }
@@ -114,7 +74,7 @@ function buildDecorations(
   return DecorationSet.create(doc, decorations);
 }
 
-// Non-destructive ProseMirror plugin that highlights Sapling-flagged sentences live
+// Non-destructive ProseMirror plugin that highlights flagged sentences live
 export const AiHighlightExtension = Extension.create<{
   flagged: SentenceScore[];
 }>({

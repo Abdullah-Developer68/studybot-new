@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockStreamText, mockGenerateTextWithFallback, dbQueue, dbInserts } =
-  vi.hoisted(() => ({
-    mockStreamText: vi.fn(),
-    mockGenerateTextWithFallback: vi.fn(),
-    dbQueue: [] as unknown[][],
-    dbInserts: [] as Array<Record<string, unknown>>,
-  }));
+const {
+  mockStreamText,
+  mockGenerateTextWithFallback,
+  mockCreateAssignment,
+  dbQueue,
+  dbInserts,
+} = vi.hoisted(() => ({
+  mockStreamText: vi.fn(),
+  mockCreateAssignment: vi.fn(),
+  mockGenerateTextWithFallback: vi.fn(),
+  dbQueue: [] as unknown[][],
+  dbInserts: [] as Array<Record<string, unknown>>,
+}));
 
 vi.mock("ai", () => ({
   streamText: mockStreamText,
@@ -26,6 +32,11 @@ vi.mock("@/lib/api-auth", () => ({
       handler(req, ctx, {
         user: { id: "11111111-1111-4111-8111-111111111111" },
       }),
+}));
+
+vi.mock("@/lib/assignment-docs", () => ({
+  createAssignment: mockCreateAssignment,
+  EMPTY_DOC: { metaLine: "", blocks: [] },
 }));
 
 vi.mock("@/lib/seed", () => ({
@@ -192,6 +203,9 @@ describe("POST /api/chats/[chatId]/stream", () => {
     expect(res.headers.get("Cache-Control")).toContain("no-cache");
     const bodyText = await res.text();
     expect(bodyText).toBe("Force equals mass times acceleration.");
+    expect(mockStreamText.mock.calls[0]?.[0]?.model).toEqual({
+      id: "nvidia/nemotron-3.5-super-vl:free",
+    });
     expect(dbInserts.some((row) => row.role === "assistant")).toBe(true);
   });
 
@@ -302,5 +316,121 @@ describe("POST /api/chats/[chatId]/stream", () => {
 
     const bodyText = await res.text();
     expect(bodyText.startsWith("__STUDYBOT_ERROR__:")).toBe(true);
+  });
+
+  const CHAT = {
+    id: VALID_CHAT_ID,
+    userId: "11111111-1111-4111-8111-111111111111",
+    title: "Tides",
+    course: "ENV 301",
+  };
+  const MODEL = {
+    id: "nemotron-3-5-super-vl",
+    openrouterId: "nvidia/nemotron-3.5-super-vl:free",
+    costTier: 1,
+    isEnabled: true,
+  };
+  const send = (body: Record<string, unknown>) =>
+    POST(
+      new Request(`http://localhost:3000/api/chats/${VALID_CHAT_ID}/stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }) as never,
+      { params: Promise.resolve({ chatId: VALID_CHAT_ID }) },
+    );
+  const words = (n: number) =>
+    Array.from({ length: n }, () => "tide").join(" ");
+  const answer = (text: string, finishReason: string) => ({
+    fullStream: (async function* () {
+      yield { type: "text-delta", text };
+      yield { type: "finish", finishReason };
+    })(),
+  });
+
+  it("writes an assignment, going on when the model runs out of tokens", async () => {
+    const asked = {
+      id: "m1",
+      role: "user",
+      parts: [{ type: "text", text: "Tides" }],
+    };
+    dbQueue.push([CHAT], [MODEL], [MODEL], [asked]);
+    mockCreateAssignment.mockResolvedValueOnce({ row: { id: "asg-1" } });
+    const start = `# Tides\n\n## One\n\n${words(80)}`;
+    mockStreamText
+      .mockReturnValueOnce(answer(`${start}\n\nThis part is cut o`, "length"))
+      .mockReturnValueOnce(answer("## Two\n\nThe end.", "stop"));
+
+    const res = await send({ text: "Tides", command: "assignment" });
+    await res.text();
+
+    expect(mockStreamText).toHaveBeenCalledTimes(2);
+    expect(mockStreamText.mock.calls[1][0].messages.at(-2)).toEqual({
+      role: "assistant",
+      content: `${start}\n\n`,
+    });
+    const text = `${start}\n\n## Two\n\nThe end.`;
+    expect(mockCreateAssignment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Tides",
+        course: "ENV 301",
+        chatId: VALID_CHAT_ID,
+        markdown: text,
+      }),
+    );
+    const saved = dbInserts.find((row) => row.role === "assistant");
+    expect(saved?.parts).toEqual([
+      { type: "text", text },
+      { type: "assignment", assignmentId: "asg-1", isCutOff: false },
+    ]);
+    const question = dbInserts.find((row) => row.role === "user");
+    expect(question?.parts).toContainEqual({
+      type: "command",
+      command: "assignment",
+    });
+  });
+
+  it("keeps a question back to the student as a normal answer", async () => {
+    const asked = {
+      id: "m1",
+      role: "user",
+      parts: [{ type: "text", text: "Do it" }],
+    };
+    dbQueue.push([CHAT], [MODEL], [MODEL], [asked]);
+    mockStreamText.mockReturnValueOnce(
+      answer("What is the assignment about?", "stop"),
+    );
+    await (await send({ text: "Do it", command: "assignment" })).text();
+    expect(mockCreateAssignment).not.toHaveBeenCalled();
+    const saved = dbInserts.find((row) => row.role === "assistant");
+    expect(saved?.parts).toEqual([
+      { type: "text", text: "What is the assignment about?" },
+    ]);
+  });
+
+  it("answers again with the command of the original message", async () => {
+    dbQueue.push(
+      [CHAT],
+      [
+        {
+          id: "m1",
+          role: "user",
+          parts: [
+            { type: "text", text: "Tides" },
+            { type: "command", command: "assignment" },
+          ],
+        },
+        { id: "m2", role: "assistant", parts: [{ type: "text", text: "Old" }] },
+      ],
+      [MODEL],
+      [MODEL],
+    );
+    mockCreateAssignment.mockResolvedValueOnce({ row: { id: "asg-2" } });
+    mockStreamText.mockReturnValueOnce(
+      answer(`# Tides\n\n${words(80)}`, "stop"),
+    );
+    await (await send({ text: "Tides", regenerate: true })).text();
+    expect(mockCreateAssignment).toHaveBeenCalledTimes(1);
+    expect(mockStreamText.mock.calls[0][0].messages).toHaveLength(1);
   });
 });

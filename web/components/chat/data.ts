@@ -67,7 +67,7 @@ export const skills: Skill[] = [
   },
 ];
 
-export const DEFAULT_FREE_MODEL_ID = "nemotron-3-5-super-vl";
+export const DEFAULT_MODEL_ID = "nemotron-3-5-super-vl";
 
 export const FREE_EMBEDDING_MODELS = [
   "nvidia/nemotron-3.5-embed-1b:free",
@@ -75,13 +75,13 @@ export const FREE_EMBEDDING_MODELS = [
 ] as const;
 
 export const PROVIDER_NAMES: Record<Provider["id"], string> = {
+  meta: "Meta",
   nvidia: "NVIDIA",
   openrouter: "OpenRouter",
   liquid: "Liquid AI",
   openai: "OpenAI",
   anthropic: "Anthropic",
   gemini: "Google Gemini",
-  meta: "Meta",
   deepseek: "DeepSeek",
   mistral: "Mistral",
   qwen: "Qwen",
@@ -92,9 +92,10 @@ export const providers: Provider[] = [
   { id: "nvidia", name: "NVIDIA" },
   { id: "openrouter", name: "OpenRouter" },
   { id: "liquid", name: "Liquid AI" },
+  { id: "meta", name: "Meta" },
 ];
 
-// Verified free OpenRouter models ($0 / :free)
+// Free OpenRouter models first (the first is the default), then optional Muse Ember
 export const models: Model[] = [
   {
     id: "nemotron-3-5-super-vl",
@@ -150,6 +151,16 @@ export const models: Model[] = [
     cost: 1,
     favourite: false,
     capabilities: ["reasoning"],
+  },
+  {
+    id: "muse-ember-1-1",
+    name: "Muse Ember 1.1",
+    provider: "meta",
+    description:
+      "Meta's 1M-context model that reads PDFs, images, audio and video",
+    cost: 1,
+    favourite: true,
+    capabilities: ["images", "reasoning"],
   },
 ];
 

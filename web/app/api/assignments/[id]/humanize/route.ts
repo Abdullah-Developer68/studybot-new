@@ -1,22 +1,34 @@
-import type { JSONContent } from "@tiptap/react";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle";
 import { assignments, creditLedger, humanizeRuns } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
-import { humanizeWithSapling } from "@/lib/sapling";
-import { applyRewrittenBlocksToTiptap } from "@/lib/tiptap-doc";
+import { createHumanizeSession, humanizePassage } from "@/lib/ai-text";
+import {
+  applyDocInput,
+  docInputSchema,
+  openAssignment,
+} from "@/lib/assignment-docs";
+import { rewriteParagraphs } from "@/lib/editor/edit-doc";
+import {
+  docMarkdown,
+  markdownToJson,
+  withJson,
+} from "@/lib/editor/markdown-doc";
 import { isValidUuid } from "@/lib/utils";
-import type { AssignmentDoc } from "@/types/assignment";
+import type { HumanizeResult } from "@/types/assignment";
 
 type RouteCtx = { params: Promise<{ id: string }> };
+
+// Passages rewritten at the same time, to stay under provider rate limits
+const HUMANIZE_CONCURRENCY = 3;
 
 const humanizeSchema = z.object({
   blockIds: z.array(z.string()).min(1).max(30),
   tone: z.string().default("university"),
   strength: z.enum(["quality", "balanced", "more_human"]).default("balanced"),
   keepCitations: z.boolean().default(true),
-  doc: z.any().optional(),
+  doc: docInputSchema.optional(),
 });
 
 const READABILITY_MAP: Record<
@@ -31,7 +43,7 @@ const READABILITY_MAP: Record<
   marketing: "marketing",
 };
 
-// Rewrites selected flagged paragraphs via Sapling Humanizer REST API (with safe fallback)
+// Rewrites the selected flagged paragraphs with the configured humanizer (mock by default)
 export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   const { id } = await ctx.params;
   if (!isValidUuid(id)) {
@@ -64,8 +76,10 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     );
   }
 
-  const currentDoc: AssignmentDoc =
-    parsed.data.doc ?? (assignment.doc as AssignmentDoc);
+  const saved = await openAssignment(assignment);
+  const currentDoc = parsed.data.doc
+    ? applyDocInput(saved, parsed.data.doc)
+    : saved;
   const targetSet = new Set(parsed.data.blockIds);
   const passages: Array<{
     blockId: string;
@@ -74,41 +88,36 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     engine: string;
   }> = [];
 
-  const updatedBlocks = [];
-  let lastEngine = "sapling-humanize";
-  let paraIdx = 0;
-
+  let lastEngine: string = "mock-humanize";
+  // Blocks carry the same "p-N" ids the scan returned, so the right paragraphs get rewritten
+  const targets = currentDoc.blocks.filter(
+    (block) => targetSet.has(block.id) && block.text.trim().length > 0,
+  );
+  const results = new Map<(typeof targets)[number], HumanizeResult>();
+  // One session per request, a few passages at a time
+  const services = createHumanizeSession();
+  const options = {
+    tone: parsed.data.tone,
+    strength: parsed.data.strength,
+    keepCitations: parsed.data.keepCitations,
+  };
   try {
-    for (const block of currentDoc.blocks ?? []) {
-      const isPara = block.type === "paragraph";
-      const syntheticId = isPara ? `p-${paraIdx}` : block.id;
-      if (isPara) paraIdx += 1;
-
-      if (
-        (targetSet.has(block.id) || targetSet.has(syntheticId)) &&
-        block.text.trim().length > 0
-      ) {
-        const result = await humanizeWithSapling(block.text, {
-          tone: parsed.data.tone,
-          strength: parsed.data.strength,
-          keepCitations: parsed.data.keepCitations,
-        });
-        lastEngine = result.engine;
-        passages.push({
-          blockId: syntheticId,
-          original: block.text,
-          rewritten: result.rewritten,
-          engine: result.engine,
-        });
-        updatedBlocks.push({
-          ...block,
-          id: syntheticId,
-          text: result.rewritten,
-        });
-      } else {
-        updatedBlocks.push(isPara ? { ...block, id: syntheticId } : block);
+    let next = 0;
+    const worker = async () => {
+      while (next < targets.length) {
+        const block = targets[next++];
+        results.set(
+          block,
+          await humanizePassage(block.text, options, services),
+        );
       }
-    }
+    };
+    await Promise.all(
+      Array.from(
+        { length: Math.min(HUMANIZE_CONCURRENCY, targets.length) },
+        worker,
+      ),
+    );
   } catch (err) {
     const message =
       err instanceof Error
@@ -120,17 +129,25 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     );
   }
 
-  const rewrittenMap = new Map(passages.map((p) => [p.blockId, p.rewritten]));
-  const nextTiptapJson = applyRewrittenBlocksToTiptap(
-    currentDoc.tiptapJson as JSONContent | undefined,
-    rewrittenMap,
-    updatedBlocks,
+  for (const block of targets) {
+    const result = results.get(block);
+    if (!result) continue;
+    lastEngine = result.engine;
+    passages.push({
+      blockId: block.id,
+      original: block.text,
+      rewritten: result.rewritten,
+      engine: result.engine,
+    });
+  }
+
+  const nextDoc = withJson(
+    currentDoc,
+    rewriteParagraphs(
+      markdownToJson(docMarkdown(currentDoc)),
+      new Map(passages.map((p) => [p.blockId, p.rewritten])),
+    ),
   );
-  const nextDoc: AssignmentDoc = {
-    ...currentDoc,
-    blocks: updatedBlocks,
-    tiptapJson: nextTiptapJson as Record<string, unknown>,
-  };
 
   await db
     .update(assignments)
@@ -144,7 +161,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     .insert(humanizeRuns)
     .values({
       assignmentId: assignment.id,
-      provider: lastEngine.startsWith("sapling") ? "sapling" : "openrouter",
+      provider: lastEngine.split("-")[0],
       readability,
       purpose: "essay",
       strength: parsed.data.strength,

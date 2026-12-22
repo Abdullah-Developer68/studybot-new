@@ -12,10 +12,26 @@ import {
   skills,
 } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
+import { listAssignments } from "@/lib/assignment-list";
+import { requestOf } from "@/lib/chat-messages";
 import { isValidUuid } from "@/lib/utils";
+import { describeFile } from "@/lib/file-kinds";
 import type { AttachmentKind, Message, QuizData } from "@/types/chat";
 
 type RouteCtx = { params: Promise<{ chatId: string }> };
+
+type StoredPart = {
+  type: string;
+  text?: string;
+  title?: string;
+  url?: string;
+  templateName?: string;
+  assignmentId?: string;
+  isCutOff?: boolean;
+};
+
+const partsOf = (parts: unknown) =>
+  Array.isArray(parts) ? (parts as StoredPart[]) : [];
 
 const patchChatSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
@@ -52,19 +68,25 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
     .orderBy(asc(messages.createdAt));
 
   const msgIds = msgRows.map((m) => m.id);
-  const [fileRows, quizRows, modelRows, skillRows] = await Promise.all([
-    msgIds.length > 0
-      ? db.select().from(files).where(inArray(files.messageId, msgIds))
-      : Promise.resolve([]),
-    msgIds.length > 0
-      ? db.select().from(quizzes).where(inArray(quizzes.messageId, msgIds))
-      : Promise.resolve([]),
-    db.select({ id: models.id, name: models.name }).from(models),
-    db
-      .select({ id: skills.id, name: skills.name, command: skills.command })
-      .from(skills)
-      .where(eq(skills.userId, session.user.id)),
-  ]);
+  const assignmentIds = msgRows.flatMap((m) =>
+    partsOf(m.parts).flatMap((p) => p.assignmentId ?? []),
+  );
+  const [fileRows, quizRows, modelRows, skillRows, written] = await Promise.all(
+    [
+      msgIds.length > 0
+        ? db.select().from(files).where(inArray(files.messageId, msgIds))
+        : Promise.resolve([]),
+      msgIds.length > 0
+        ? db.select().from(quizzes).where(inArray(quizzes.messageId, msgIds))
+        : Promise.resolve([]),
+      db.select({ id: models.id, name: models.name }).from(models),
+      db
+        .select({ id: skills.id, name: skills.name, command: skills.command })
+        .from(skills)
+        .where(eq(skills.userId, session.user.id)),
+      listAssignments(session.user.id, assignmentIds),
+    ],
+  );
 
   const quizIds = quizRows.map((q) => q.id);
   const [questionRows, attemptRows] =
@@ -125,17 +147,11 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
     });
   }
 
+  const assignmentById = new Map(written.map((a) => [a.id, a]));
+  let templateId: string | null = null;
   let totalChars = 0;
   const formatted: Message[] = msgRows.map((m) => {
-    const parts = Array.isArray(m.parts)
-      ? (m.parts as Array<{
-          type: string;
-          text?: string;
-          title?: string;
-          url?: string;
-          templateName?: string;
-        }>)
-      : [];
+    const parts = partsOf(m.parts);
     const text = parts
       .filter((p) => p.type === "text" && typeof p.text === "string")
       .map((p) => p.text)
@@ -145,17 +161,20 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
     if (m.role === "user") {
       const skill = m.skillId ? (skillById.get(m.skillId) ?? null) : null;
       const templatePart = parts.find((p) => p.type === "template");
+      const request = requestOf(m);
+      templateId = request.templateId;
       return {
         id: m.id,
         role: "user",
         text,
         skill,
         templateName: templatePart?.templateName ?? null,
+        command: request.command,
         attachments: (filesByMsg.get(m.id) ?? []).map((f) => ({
           id: f.id,
           name: f.name,
-          kind: (f.kind === "md" ? "docx" : f.kind) as AttachmentKind,
-          meta: `${f.kind.toUpperCase()} · ${Math.max(1, Math.round(f.sizeBytes / 1024))} KB`,
+          kind: f.kind as AttachmentKind,
+          meta: describeFile(f.kind, f.sizeBytes),
         })),
       };
     }
@@ -164,6 +183,7 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
       .filter((p) => p.type === "source-url" && p.url)
       .map((p) => ({ title: p.title ?? p.url ?? "", url: p.url ?? "" }));
     const quiz = quizByMsg.get(m.id) ?? null;
+    const assignmentPart = parts.find((p) => p.type === "assignment");
     const modelLabel = m.modelId
       ? (modelNameById.get(m.modelId) ?? m.modelId)
       : "StudyBot";
@@ -181,6 +201,11 @@ export const GET = withSession<RouteCtx>(async (_req, ctx, session) => {
       humanized: m.humanized,
       quiz,
       sources,
+      // A deleted assignment leaves only its text behind
+      assignment:
+        assignmentById.get(assignmentPart?.assignmentId ?? "") ?? null,
+      isCutOff: assignmentPart?.isCutOff ?? false,
+      templateId,
       meta: metaParts.join(" · "),
     };
   });

@@ -1,7 +1,6 @@
 import { desc, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/drizzle";
 import {
-  assignments,
   chats,
   creditLedger,
   modelCapabilities,
@@ -14,12 +13,12 @@ import {
   users,
 } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
-import { countDocWords } from "@/lib/document";
-import { DEFAULT_FREE_MODEL_ID, FREE_LLM_MODELS } from "@/lib/openrouter";
+import { starredTemplateIds } from "@/lib/template-stars";
+import { DEFAULT_MODEL_ID, LLM_MODELS } from "@/lib/openrouter";
+import { listAssignments } from "@/lib/assignment-list";
+import { templateColumns, templateItem } from "@/lib/template-item";
 import { ensureUserWorkspaceSeeded } from "@/lib/seed";
-import type { AssignmentDoc } from "@/types/assignment";
 import type { Capability, ProviderId } from "@/types/model";
-import type { TemplatePageSetup } from "@/types/template";
 
 const PLAN_LIMITS = {
   free: 200,
@@ -55,7 +54,8 @@ export const GET = withSession(async (_req, _ctx, session) => {
     favRows,
     templateRows,
     fieldRows,
-    assignmentRows,
+    assignmentItems,
+    stars,
   ] = await Promise.all([
     db.select().from(users).where(eq(users.id, userId)).limit(1),
     db
@@ -87,16 +87,13 @@ export const GET = withSession(async (_req, _ctx, session) => {
       .from(userFavouriteModels)
       .where(eq(userFavouriteModels.userId, userId)),
     db
-      .select()
+      .select(templateColumns)
       .from(templates)
       .where(or(isNull(templates.userId), eq(templates.userId, userId)))
       .orderBy(desc(templates.usageCount), desc(templates.updatedAt)),
     db.select().from(templateFields),
-    db
-      .select()
-      .from(assignments)
-      .where(eq(assignments.userId, userId))
-      .orderBy(desc(assignments.updatedAt)),
+    listAssignments(userId),
+    starredTemplateIds(userId),
   ]);
 
   if (!userRow) {
@@ -121,8 +118,7 @@ export const GET = withSession(async (_req, _ctx, session) => {
     fieldsByTemplate.set(f.templateId, list);
   }
 
-  const templateNameMap = new Map(templateRows.map((t) => [t.id, t.name]));
-  const modelOrder = new Map(FREE_LLM_MODELS.map((m, idx) => [m.id, idx]));
+  const modelOrder = new Map(LLM_MODELS.map((m, idx) => [m.id, idx]));
   const orderedModelRows = [...modelRows].sort(
     (a, b) => (modelOrder.get(a.id) ?? 999) - (modelOrder.get(b.id) ?? 999),
   );
@@ -131,7 +127,7 @@ export const GET = withSession(async (_req, _ctx, session) => {
     settingsRow?.defaultModelId &&
     enabledModelIdSet.has(settingsRow.defaultModelId)
       ? settingsRow.defaultModelId
-      : (orderedModelRows[0]?.id ?? DEFAULT_FREE_MODEL_ID);
+      : (orderedModelRows[0]?.id ?? DEFAULT_MODEL_ID);
   const planTier = userRow.planTier;
   const creditsLimit = PLAN_LIMITS[planTier];
   const creditsUsed = ledgerRows[0]?.used ?? 0;
@@ -211,43 +207,12 @@ export const GET = withSession(async (_req, _ctx, session) => {
       capabilities: capsByModel.get(m.id) ?? [],
       locked: m.minPlan === "max" && planTier !== "max",
     })),
-    templates: templateRows.map((t) => ({
-      id: t.id,
-      userId: t.userId,
-      name: t.name,
-      description: t.description,
-      category: t.category,
-      body: t.body as { markdown: string },
-      pageSetup: t.pageSetup as TemplatePageSetup,
-      starred: t.starred,
-      isDefault: settingsRow?.defaultTemplateId === t.id,
-      usageCount: t.usageCount,
-      fields: (fieldsByTemplate.get(t.id) ?? [])
-        .sort((a, b) => a.position - b.position)
-        .map((f) => ({
-          id: f.id,
-          key: f.key,
-          label: f.label,
-          fillFrom: f.fillFrom,
-          required: f.required,
-          position: f.position,
-        })),
-      updatedAt: t.updatedAt.toISOString(),
-    })),
-    assignments: assignmentRows.map((a) => ({
-      id: a.id,
-      title: a.title,
-      course: a.course,
-      templateId: a.templateId,
-      templateName: a.templateId
-        ? (templateNameMap.get(a.templateId) ?? null)
-        : null,
-      fileFormat: a.fileFormat,
-      status: a.status,
-      aiScore: a.aiScore,
-      wordCount: countDocWords(a.doc as AssignmentDoc),
-      wordTarget: a.wordTarget,
-      updatedAt: a.updatedAt.toISOString(),
-    })),
+    templates: templateRows.map((t) =>
+      templateItem(t, fieldsByTemplate.get(t.id) ?? [], {
+        starred: stars.has(t.id),
+        isDefault: settingsRow?.defaultTemplateId === t.id,
+      }),
+    ),
+    assignments: assignmentItems,
   });
 });

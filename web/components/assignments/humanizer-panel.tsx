@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import axios from "axios";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -12,25 +11,20 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
+import { apiErrorMessage } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 import type { AssignmentDoc } from "@/types/assignment";
 import {
   useActiveAssignment,
   useAssignmentsActions,
   useIgnoredBlockIds,
+  useIsApplyingTemplate,
   useIsHumanizing,
   useLastHumanizeEngine,
 } from "@/zustand/stores/assignments-store";
 import { useTemplates } from "@/zustand/stores/templates-store";
 import { useUserActions, useUserSettings } from "@/zustand/stores/user-store";
-
-function getApiErrorMessage(err: unknown, fallback: string) {
-  if (axios.isAxiosError(err)) {
-    const msg = err.response?.data?.error?.message;
-    if (typeof msg === "string" && msg.trim()) return msg;
-  }
-  return fallback;
-}
+import { useApplyTemplate, useSaveNow } from "./use-assignment-saving";
 
 // Slide-over Humanizer & Templates panel matching Figcraft 02e
 export function HumanizerPanel() {
@@ -42,6 +36,9 @@ export function HumanizerPanel() {
   const settings = useUserSettings();
   const actions = useAssignmentsActions();
   const userActions = useUserActions();
+  const isApplying = useIsApplyingTemplate();
+  const saveNow = useSaveNow();
+  const applyTemplate = useApplyTemplate();
 
   const [tab, setTab] = useState<"templates" | "humanizer">("humanizer");
   const [tone, setTone] = useState(
@@ -55,12 +52,7 @@ export function HumanizerPanel() {
   );
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(
-    null,
-  );
-  const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(
-    null,
-  );
+  const [pickedTemplateId, setPickedTemplateId] = useState<string | null>(null);
 
   const paragraphs = assignment?.latestScan?.paragraphs ?? [];
   const candidateParagraphs = paragraphs.filter(
@@ -99,6 +91,10 @@ export function HumanizerPanel() {
     setError(null);
     setSuccessMsg(null);
     actions.humanizeStarted();
+    if (!(await saveNow())) {
+      actions.humanizeFailed();
+      return;
+    }
 
     try {
       const { data } = await api.post<{ doc: AssignmentDoc; engine: string }>(
@@ -108,7 +104,6 @@ export function HumanizerPanel() {
           tone,
           strength,
           keepCitations,
-          doc: assignment.doc,
         },
       );
       actions.humanizeCompleted(data.doc, data.engine);
@@ -118,36 +113,20 @@ export function HumanizerPanel() {
       );
     } catch (err) {
       actions.humanizeFailed();
-      setError(
-        getApiErrorMessage(err, "Humanization failed. Please try again."),
-      );
+      setError(apiErrorMessage(err, "Humanization failed. Please try again."));
     }
   };
 
-  const applyTemplate = async (templateId: string) => {
-    if (applyingTemplateId) return;
-    setError(null);
+  const pickTemplate = async (templateId: string) => {
+    if (templateId === assignment.templateId) return;
     setSuccessMsg(null);
-    setApplyingTemplateId(templateId);
-    try {
-      await api.patch(`/assignments/${assignment.id}`, { templateId });
-      setAppliedTemplateId(templateId);
-      const tpl = templates.find((t) => t.id === templateId);
-      if (tpl) {
-        actions.assignmentSummaryUpdated(assignment.id, {
-          templateId,
-          templateName: tpl.name,
-        });
-        setSuccessMsg(`Applied template "${tpl.name}".`);
-      }
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not apply template."));
-    } finally {
-      setApplyingTemplateId(null);
+    setPickedTemplateId(templateId);
+    if (await applyTemplate(templateId)) {
+      const name = templates.find((t) => t.id === templateId)?.name;
+      setSuccessMsg(`The page and the export now follow “${name}”.`);
     }
+    setPickedTemplateId(null);
   };
-
-  const activeTemplateId = appliedTemplateId ?? assignment.templateId;
 
   return (
     <aside className="flex h-full w-full shrink-0 flex-col border-l border-border bg-card sm:w-[370px]">
@@ -383,14 +362,14 @@ export function HumanizerPanel() {
               </p>
             ) : (
               templates.map((tpl) => {
-                const current = activeTemplateId === tpl.id;
-                const applying = applyingTemplateId === tpl.id;
+                const current = assignment.templateId === tpl.id;
+                const applying = isApplying && pickedTemplateId === tpl.id;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
-                    disabled={Boolean(applyingTemplateId)}
-                    onClick={() => applyTemplate(tpl.id)}
+                    disabled={isApplying}
+                    onClick={() => pickTemplate(tpl.id)}
                     className={cn(
                       "flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60",
                       current

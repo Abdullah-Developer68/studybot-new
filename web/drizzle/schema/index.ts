@@ -21,6 +21,7 @@ export * from "./quizzes/quiz-questions";
 export * from "./quizzes/quiz-attempts";
 export * from "./templates/templates";
 export * from "./templates/template-fields";
+export * from "./templates/template-stars";
 export * from "./assignments/assignments";
 export * from "./assignments/ai-scans";
 export * from "./assignments/humanize-runs";

@@ -12,6 +12,8 @@ import { api } from "@/lib/api-client";
 import { useComposerActions } from "@/zustand/stores/composer-store";
 import { useConversationActions } from "@/zustand/stores/conversation-store";
 import { useSkillsActions } from "@/zustand/stores/skills-store";
+import { useTemplatesActions } from "@/zustand/stores/templates-store";
+import type { TemplateItem } from "@/types/template";
 
 const mockPush = vi.fn();
 
@@ -164,5 +166,56 @@ describe("ChatInput component", () => {
 
     expect((textarea as HTMLTextAreaElement).value).toBe("");
     fetchMock.mockRestore();
+  });
+
+  it("sends the @ command with the picked template", async () => {
+    const user = userEvent.setup();
+    const templates = renderHook(() => useTemplatesActions()).result.current;
+    act(() =>
+      templates.templatesLoaded([
+        { id: "tpl-1", name: "Lab report", userId: null } as TemplateItem,
+      ]),
+    );
+    vi.mocked(api.post).mockResolvedValueOnce({
+      data: { chat: { id: "chat-9", title: "Tides", course: null } },
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("", { status: 500 }));
+
+    render(<ChatInput />);
+    const textarea = screen.getByRole("combobox", { name: "Message StudyBot" });
+    await user.type(textarea, "@ass{Enter}");
+    expect(screen.getByText("Which template should it use?")).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(screen.getByLabelText("Remove template")).toBeVisible();
+    await user.type(textarea, "Tides{Enter}");
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).toMatchObject({
+      text: "Tides",
+      command: "assignment",
+      templateId: "tpl-1",
+    });
+    fetchMock.mockRestore();
+  });
+
+  it("removes picked chips with Backspace, last one first", async () => {
+    const user = userEvent.setup();
+    const composer = renderHook(() => useComposerActions()).result.current;
+    act(() => {
+      composer.assignmentPicked();
+      composer.templatePicked("tpl-1");
+    });
+    render(<ChatInput />);
+    const textarea = screen.getByRole("combobox", { name: "Message StudyBot" });
+    await user.type(textarea, "{Backspace}");
+    expect(screen.queryByLabelText("Remove template")).toBeNull();
+    expect(
+      screen.getByLabelText("Remove the assignment command"),
+    ).toBeVisible();
+    await user.type(textarea, "{Backspace}");
+    expect(screen.queryByLabelText("Remove the assignment command")).toBeNull();
   });
 });

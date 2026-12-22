@@ -18,6 +18,9 @@ export type Provider = {
 
 export type Capability = "images" | "reasoning" | "web";
 
+// Non-text inputs an OpenRouter model accepts (from its input_modalities)
+export type ModelInput = "image" | "file" | "audio" | "video";
+
 export type Model = {
   id: string;
   name: string;

@@ -27,8 +27,16 @@ export const templates = pgTable(
     sourceFileId: uuid("source_file_id").references(() => files.id, {
       onDelete: "set null",
     }),
+    // DOCX copy used as the export shell (the upload itself when it is a DOCX)
+    docxFileId: uuid("docx_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
     body: jsonb("body").notNull(),
     pageSetup: jsonb("page_setup").notNull(),
+    // How text placed in the uploaded file looks (TemplateLayout), for the editor
+    layout: jsonb("layout"),
+    // Legacy: stars now live per user in template_stars. Kept so other branches
+    // sharing this database keep working; nothing on this branch reads it.
     starred: boolean("starred").notNull().default(false),
     usageCount: integer("usage_count").notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })

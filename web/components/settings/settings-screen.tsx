@@ -55,7 +55,7 @@ const NAV_ITEMS: Array<{
   { id: "privacy", label: "Privacy & data", Icon: ShieldIcon },
 ];
 
-const DEFAULT_FREE_MODEL_ID = "nemotron-3-5-super-vl";
+const DEFAULT_MODEL_ID = "nemotron-3-5-super-vl";
 const FREE_EMBEDDING_MODEL_ID = "nvidia/nemotron-3.5-embed-1b:free";
 
 function getApiErrorMessage(err: unknown, fallback: string) {
@@ -119,7 +119,7 @@ export function SettingsScreen() {
 
   const unlockedModels = models.filter((m) => !m.locked);
   const fallbackModelId =
-    unlockedModels[0]?.id ?? models[0]?.id ?? DEFAULT_FREE_MODEL_ID;
+    unlockedModels[0]?.id ?? models[0]?.id ?? DEFAULT_MODEL_ID;
   const effectiveDefaultModelId =
     draft.defaultModelId && models.some((m) => m.id === draft.defaultModelId)
       ? draft.defaultModelId
@@ -523,8 +523,8 @@ export function SettingsScreen() {
                 <div>
                   <h2 className="text-[15px] font-semibold">AI & humanizer</h2>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Default model for chat and default Sapling humanizer
-                    settings for assignments.
+                    Default model for chat and the humanizer settings for
+                    assignments.
                   </p>
                 </div>
 

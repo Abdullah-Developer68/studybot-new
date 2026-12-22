@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import axios from "axios";
 import {
   ChevronDownIcon,
   EllipsisVerticalIcon,
+  FileUpIcon,
+  Loader2Icon,
   MenuIcon,
   PencilLineIcon,
   PlusIcon,
@@ -26,6 +27,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useMounted } from "@/hooks/use-media-query";
 import { api } from "@/lib/api-client";
+import { apiErrorMessage } from "@/lib/api-error";
+import { TEMPLATE_ACCEPT } from "@/lib/file-kinds";
 import { cn } from "@/lib/utils";
 import type { AssignmentStatus, AssignmentSummary } from "@/types/assignment";
 import {
@@ -94,14 +97,6 @@ function formatDate(iso: string, mounted: boolean) {
   });
 }
 
-function getApiErrorMessage(err: unknown, fallback: string) {
-  if (axios.isAxiosError(err)) {
-    const msg = err.response?.data?.error?.message;
-    if (typeof msg === "string" && msg.trim()) return msg;
-  }
-  return fallback;
-}
-
 // Assignments library table matching Figcraft 07 Assignments
 export function AssignmentsLibrary() {
   const router = useRouter();
@@ -115,6 +110,8 @@ export function AssignmentsLibrary() {
   const { sheetOpened, shareDialogOpened } = useUIActions();
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -167,9 +164,33 @@ export function AssignmentsLibrary() {
       actions.assignmentAdded(data.assignment);
       router.push(`/assignments/${data.assignment.id}`);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not create a new assignment."));
+      setError(apiErrorMessage(err, "Could not create a new assignment."));
     } finally {
       setCreating(false);
+    }
+  };
+
+  // Opens a Word file or PDF with its layout kept
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || isImporting) return;
+    setError(null);
+    setIsImporting(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const { data } = await api.post<{ assignment: AssignmentSummary }>(
+        "/assignments/import",
+        form,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      );
+      actions.assignmentAdded(data.assignment);
+      router.push(`/assignments/${data.assignment.id}`);
+    } catch (err) {
+      setError(apiErrorMessage(err, "This file could not be opened."));
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -181,7 +202,7 @@ export function AssignmentsLibrary() {
       });
       shareDialogOpened(data.url, item.title);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not create a share link."));
+      setError(apiErrorMessage(err, "Could not create a share link."));
     }
   };
 
@@ -193,7 +214,7 @@ export function AssignmentsLibrary() {
       await api.delete(`/assignments/${id}`);
       actions.assignmentRemoved(id);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not delete assignment."));
+      setError(apiErrorMessage(err, "Could not delete assignment."));
     } finally {
       setDeletingId(null);
     }
@@ -262,6 +283,30 @@ export function AssignmentsLibrary() {
           </DropdownMenuContent>
         </DropdownMenu>
 
+        <input
+          ref={fileRef}
+          type="file"
+          accept={TEMPLATE_ACCEPT}
+          onChange={handleImport}
+          aria-label="Open a file"
+          className="hidden"
+        />
+        <Button
+          variant="outline"
+          onClick={() => fileRef.current?.click()}
+          disabled={isImporting}
+          aria-label="Open a file"
+          className="h-8 gap-1.5 rounded-full border-input bg-card px-2.5 text-[13px] sm:px-3 dark:bg-card"
+        >
+          {isImporting ? (
+            <Loader2Icon className="size-3.5 animate-spin" />
+          ) : (
+            <FileUpIcon className="size-3.5" strokeWidth={1.75} />
+          )}
+          <span className="hidden sm:inline">
+            {isImporting ? "Opening…" : "Open a file"}
+          </span>
+        </Button>
         <Button
           onClick={handleNew}
           disabled={creating}
@@ -433,14 +478,7 @@ export function AssignmentsLibrary() {
                             <span className="inline-flex items-center gap-2 font-mono text-xs font-medium">
                               <AiScoreRing
                                 aiPct={item.aiScore}
-                                mixedPct={
-                                  item.aiScore === 0
-                                    ? 0
-                                    : Math.min(
-                                        100 - item.aiScore,
-                                        item.aiScore > 20 ? 10 : 5,
-                                      )
-                                }
+                                mixedPct={item.mixedScore ?? 0}
                                 size={22}
                                 strokeWidth={3}
                               />

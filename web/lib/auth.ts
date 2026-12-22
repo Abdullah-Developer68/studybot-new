@@ -5,6 +5,7 @@ import { nextCookies } from "better-auth/next-js";
 import { db } from "@/drizzle";
 import * as schema from "@/drizzle/schema";
 import { creditLedger, skills, userSettings } from "@/drizzle/schema";
+import { starDefaultTemplates } from "@/lib/seed";
 
 const STARTER_SKILLS = [
   {
@@ -53,8 +54,24 @@ const TRUSTED_ORIGINS = Array.from(
   ),
 );
 
+// The addresses Vercel gives this deployment, its branch and production
+const VERCEL_HOSTS = [
+  process.env.VERCEL_URL,
+  process.env.VERCEL_BRANCH_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+].filter((host): host is string => Boolean(host));
+
 export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+  // Every preview has its own address, so on Vercel it is read from the request.
+  // Better Auth also trusts the allowed hosts as origins.
+  baseURL:
+    !process.env.BETTER_AUTH_URL && VERCEL_HOSTS.length > 0
+      ? {
+          allowedHosts: VERCEL_HOSTS,
+          protocol: "https",
+          fallback: `https://${VERCEL_HOSTS[0]}`,
+        }
+      : (process.env.BETTER_AUTH_URL ?? "http://localhost:3000"),
   trustedOrigins: TRUSTED_ORIGINS,
   secret: process.env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
@@ -107,6 +124,9 @@ export const auth = betterAuth({
               })),
             )
             .onConflictDoNothing();
+          await starDefaultTemplates(user.id).catch((err) =>
+            console.error("[auth] default template stars failed:", err),
+          );
         },
       },
     },

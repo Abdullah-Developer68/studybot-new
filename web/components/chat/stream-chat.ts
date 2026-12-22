@@ -1,5 +1,6 @@
 import { api } from "@/lib/api-client";
-import type { Conversation } from "@/types/chat";
+import type { ChatCommand, Conversation } from "@/types/chat";
+import type { useAssignmentsActions } from "@/zustand/stores/assignments-store";
 import type { useConversationActions } from "@/zustand/stores/conversation-store";
 import type { useThreadsActions } from "@/zustand/stores/threads-store";
 import type { useUserActions } from "@/zustand/stores/user-store";
@@ -13,12 +14,14 @@ type StreamReplyParams = {
   modelCost: number;
   skillId?: string | null;
   templateId?: string | null;
+  command?: ChatCommand | null;
   fileIds?: string[];
   webSearch?: boolean;
   regenerate?: boolean;
   conversationActions: ReturnType<typeof useConversationActions>;
   threadsActions?: ReturnType<typeof useThreadsActions>;
   userActions?: ReturnType<typeof useUserActions>;
+  assignmentsActions?: ReturnType<typeof useAssignmentsActions>;
 };
 
 // Runs outside component lifecycle so navigating from /chat to /chat/[id] never aborts the stream
@@ -30,12 +33,14 @@ export async function streamChatReply(params: StreamReplyParams) {
     modelCost,
     skillId = null,
     templateId = null,
+    command = null,
     fileIds = [],
     webSearch = false,
     regenerate = false,
     conversationActions,
     threadsActions,
     userActions,
+    assignmentsActions,
   } = params;
 
   try {
@@ -47,6 +52,7 @@ export async function streamChatReply(params: StreamReplyParams) {
         modelId,
         skillId,
         templateId,
+        command,
         fileIds,
         webSearch,
         regenerate,
@@ -161,6 +167,11 @@ export async function streamChatReply(params: StreamReplyParams) {
       `/chats/${encodeURIComponent(chatId)}`,
     );
     conversationActions.streamCompleted(data.conversation);
+    // A written assignment also belongs in the library
+    const last = data.conversation.messages.at(-1);
+    if (last?.role === "assistant" && last.assignment) {
+      assignmentsActions?.assignmentAdded(last.assignment);
+    }
     threadsActions?.threadUpdated({
       id: data.conversation.id,
       title: data.conversation.title,

@@ -135,6 +135,17 @@ export function blocksToTiptapJson(blocks: DocBlock[]): JSONContent {
   return { type: "doc", content };
 }
 
+// Top-level nodes that are not counted as "p-N" paragraphs. Everything else
+// (paragraphs, quotes, code blocks, rules) is, in both functions below.
+export const NON_PARAGRAPH_NODES = new Set([
+  "pageBreak",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "table",
+  "image",
+]);
+
 // Extracts synchronized DocBlock[] from Tiptap JSON for Sapling scan, humanizer, and DOCX/PDF export
 export function tiptapJsonToBlocks(json: JSONContent | undefined): DocBlock[] {
   if (!json || !Array.isArray(json.content)) return [];
@@ -210,33 +221,4 @@ export function tiptapJsonToBlocks(json: JSONContent | undefined): DocBlock[] {
   });
 
   return blocks;
-}
-
-// Applies rewritten paragraph texts back into Tiptap JSON without losing other nodes or styles
-export function applyRewrittenBlocksToTiptap(
-  json: JSONContent | undefined,
-  rewrittenByBlockId: Map<string, string>,
-  fallbackBlocks: DocBlock[],
-): JSONContent {
-  if (!json || !Array.isArray(json.content)) {
-    return blocksToTiptapJson(fallbackBlocks);
-  }
-
-  let paraIdx = 0;
-  const nextContent = json.content.map((node) => {
-    if (node.type === "paragraph") {
-      const blockId = `p-${paraIdx}`;
-      paraIdx += 1;
-      const replacement = rewrittenByBlockId.get(blockId);
-      if (replacement !== undefined) {
-        return {
-          ...node,
-          content: replacement ? [{ type: "text", text: replacement }] : [],
-        };
-      }
-    }
-    return node;
-  });
-
-  return { ...json, content: nextContent };
 }

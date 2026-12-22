@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { DEFAULT_FREE_MODEL_ID } from "@/components/chat/data";
+import { DEFAULT_MODEL_ID } from "@/components/chat/data";
 import type {
   BillingInterval,
   PlanTier,
@@ -25,7 +25,7 @@ const fallbackUser: User = {
 const fallbackSettings: UserSettingsData = {
   theme: "system",
   compactSidebar: false,
-  defaultModelId: DEFAULT_FREE_MODEL_ID,
+  defaultModelId: DEFAULT_MODEL_ID,
   defaultTemplateId: null,
   humanizerDefaults: {
     tone: "university",

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { countDocWords } from "@/lib/word-count";
 import type {
   AiScanResult,
   AssignmentDetail,
@@ -28,8 +29,11 @@ type AssignmentsStore = {
   lastHumanizeEngine: string | null;
   // Incremented when Humanizer or AI Edit replaces doc externally so Tiptap syncs
   externalDocVersion: number;
-  undoStack: AssignmentDoc[];
-  redoStack: AssignmentDoc[];
+  isPreviewOpen: boolean;
+  isApplyingTemplate: boolean;
+  isHeaderFooterOpen: boolean;
+  // Something that went wrong with the open assignment
+  error: string | null;
   actions: {
     assignmentsLoaded: (items: AssignmentSummary[]) => void;
     assignmentAdded: (item: AssignmentSummary) => void;
@@ -40,13 +44,19 @@ type AssignmentsStore = {
     ) => void;
     activeAssignmentLoaded: (detail: AssignmentDetail) => void;
     activeAssignmentCleared: () => void;
-    docChanged: (doc: AssignmentDoc, pushUndo?: boolean) => void;
+    docChanged: (doc: AssignmentDoc) => void;
     titleChanged: (title: string) => void;
     courseChanged: (course: string) => void;
     statusChanged: (status: AssignmentStatus) => void;
-    undoPerformed: () => void;
-    redoPerformed: () => void;
     saveStateChanged: (state: SaveState) => void;
+    saveCompleted: (saved: AssignmentDetail) => void;
+    templateChangeStarted: () => void;
+    templateChangeFailed: (error: string) => void;
+    templateApplied: (detail: AssignmentDetail) => void;
+    problemShown: (error: string | null) => void;
+    headerFooterToggled: (open: boolean) => void;
+    fieldValuesSaved: (values: Record<string, string>) => void;
+    previewToggled: (open: boolean) => void;
     panelOpened: (panel: EditorPanel) => void;
     aiFloatToggled: (open?: boolean) => void;
     blockSelected: (blockId: string | null) => void;
@@ -67,14 +77,6 @@ type AssignmentsStore = {
   };
 };
 
-function countWords(doc: AssignmentDoc) {
-  let n = 0;
-  for (const b of doc.blocks) {
-    if (b.text.trim()) n += b.text.trim().split(/\s+/).length;
-  }
-  return n;
-}
-
 const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
   items: [],
   active: null,
@@ -92,8 +94,10 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
   isAiEditing: false,
   lastHumanizeEngine: null,
   externalDocVersion: 0,
-  undoStack: [],
-  redoStack: [],
+  isPreviewOpen: false,
+  isApplyingTemplate: false,
+  isHeaderFooterOpen: false,
+  error: null,
   actions: {
     assignmentsLoaded: (items) => set({ items }),
     assignmentAdded: (item) =>
@@ -116,8 +120,10 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
         saveState: "saved",
         ignoredBlockIds: [],
         externalDocVersion: 0,
-        undoStack: [],
-        redoStack: [],
+        isPreviewOpen: false,
+        isApplyingTemplate: false,
+        isHeaderFooterOpen: false,
+        error: null,
         selectedBlockId:
           detail.doc.blocks[1]?.id ?? detail.doc.blocks[0]?.id ?? null,
       }),
@@ -129,16 +135,15 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
         selectedBlockId: null,
         ignoredBlockIds: [],
         externalDocVersion: 0,
-        undoStack: [],
-        redoStack: [],
+        isPreviewOpen: false,
+        isApplyingTemplate: false,
+        isHeaderFooterOpen: false,
+        error: null,
       }),
-    docChanged: (doc, pushUndo = true) =>
+    docChanged: (doc) =>
       set((s) => {
         if (!s.active) return s;
-        const wordCount = countWords(doc);
-        const undoStack = pushUndo
-          ? [...s.undoStack.slice(-24), s.active.doc]
-          : s.undoStack;
+        const wordCount = countDocWords(doc);
         return {
           active: { ...s.active, doc, wordCount },
           items: s.items.map((item) =>
@@ -147,8 +152,6 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
               : item,
           ),
           saveState: "unsaved",
-          undoStack,
-          redoStack: pushUndo ? [] : s.redoStack,
         };
       }),
     titleChanged: (title) =>
@@ -187,33 +190,50 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
             }
           : s,
       ),
-    undoPerformed: () =>
-      set((s) => {
-        if (!s.active || s.undoStack.length === 0) return s;
-        const previous = s.undoStack[s.undoStack.length - 1];
-        return {
-          active: {
-            ...s.active,
-            doc: previous,
-            wordCount: countWords(previous),
-          },
-          undoStack: s.undoStack.slice(0, -1),
-          redoStack: [...s.redoStack, s.active.doc],
-          saveState: "unsaved",
-        };
-      }),
-    redoPerformed: () =>
-      set((s) => {
-        if (!s.active || s.redoStack.length === 0) return s;
-        const next = s.redoStack[s.redoStack.length - 1];
-        return {
-          active: { ...s.active, doc: next, wordCount: countWords(next) },
-          undoStack: [...s.undoStack, s.active.doc],
-          redoStack: s.redoStack.slice(0, -1),
-          saveState: "unsaved",
-        };
-      }),
     saveStateChanged: (saveState) => set({ saveState }),
+    // Typing goes on while a save is on its way; those changes still need one
+    saveCompleted: (saved) =>
+      set((s) => {
+        const isCurrent =
+          s.active?.doc === saved.doc &&
+          s.active.title === saved.title &&
+          s.active.course === saved.course &&
+          s.active.status === saved.status;
+        return { saveState: isCurrent || !s.active ? "saved" : "unsaved" };
+      }),
+    templateChangeStarted: () => set({ isApplyingTemplate: true, error: null }),
+    templateChangeFailed: (error) => set({ isApplyingTemplate: false, error }),
+    // The title may have been edited while the server was busy
+    templateApplied: (detail) =>
+      set((s) =>
+        s.active?.id === detail.id
+          ? {
+              active: {
+                ...detail,
+                title: s.active.title,
+                course: s.active.course,
+                status: s.active.status,
+              },
+              isApplyingTemplate: false,
+              externalDocVersion: s.externalDocVersion + 1,
+              items: s.items.map((item) =>
+                item.id === detail.id
+                  ? {
+                      ...item,
+                      templateId: detail.templateId,
+                      templateName: detail.templateName,
+                      wordCount: detail.wordCount,
+                    }
+                  : item,
+              ),
+            }
+          : { isApplyingTemplate: false },
+      ),
+    problemShown: (error) => set({ error }),
+    headerFooterToggled: (isHeaderFooterOpen) => set({ isHeaderFooterOpen }),
+    fieldValuesSaved: (fieldValues) =>
+      set((s) => (s.active ? { active: { ...s.active, fieldValues } } : s)),
+    previewToggled: (isPreviewOpen) => set({ isPreviewOpen }),
     panelOpened: (rightPanel) => set({ rightPanel }),
     aiFloatToggled: (open) =>
       set((s) => ({
@@ -236,11 +256,16 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
               active: {
                 ...s.active,
                 aiScore: Math.round(scan.aiPct),
+                mixedScore: Math.round(scan.mixedPct),
                 latestScan: scan,
               },
               items: s.items.map((item) =>
                 item.id === s.active!.id
-                  ? { ...item, aiScore: Math.round(scan.aiPct) }
+                  ? {
+                      ...item,
+                      aiScore: Math.round(scan.aiPct),
+                      mixedScore: Math.round(scan.mixedPct),
+                    }
                   : item,
               ),
             }
@@ -255,13 +280,11 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
               isHumanizing: false,
               lastHumanizeEngine: engine,
               externalDocVersion: s.externalDocVersion + 1,
-              undoStack: [...s.undoStack.slice(-24), s.active.doc],
               active: {
                 ...s.active,
                 doc,
-                wordCount: countWords(doc),
+                wordCount: countDocWords(doc),
               },
-              saveState: "saved",
             }
           : { isHumanizing: false },
       ),
@@ -274,13 +297,11 @@ const useAssignmentsStore = create<AssignmentsStore>()((set) => ({
               isAiEditing: false,
               isAiFloatOpen: false,
               externalDocVersion: s.externalDocVersion + 1,
-              undoStack: [...s.undoStack.slice(-24), s.active.doc],
               active: {
                 ...s.active,
                 doc,
-                wordCount: countWords(doc),
+                wordCount: countDocWords(doc),
               },
-              saveState: "saved",
             }
           : { isAiEditing: false },
       ),
@@ -318,9 +339,12 @@ export const useLastHumanizeEngine = () =>
   useAssignmentsStore((s) => s.lastHumanizeEngine);
 export const useExternalDocVersion = () =>
   useAssignmentsStore((s) => s.externalDocVersion);
-export const useCanUndo = () =>
-  useAssignmentsStore((s) => s.undoStack.length > 0);
-export const useCanRedo = () =>
-  useAssignmentsStore((s) => s.redoStack.length > 0);
+export const useIsPreviewOpen = () =>
+  useAssignmentsStore((s) => s.isPreviewOpen);
+export const useIsApplyingTemplate = () =>
+  useAssignmentsStore((s) => s.isApplyingTemplate);
+export const useAssignmentError = () => useAssignmentsStore((s) => s.error);
+export const useIsHeaderFooterOpen = () =>
+  useAssignmentsStore((s) => s.isHeaderFooterOpen);
 export const useAssignmentsActions = () =>
   useAssignmentsStore((s) => s.actions);

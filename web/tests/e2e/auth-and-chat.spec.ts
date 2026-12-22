@@ -34,13 +34,16 @@ test.describe("Auth, Chat Input, Free Models, and AI Streaming", () => {
     await expect(textarea).toBeVisible();
     await expect(textarea).toBeEnabled();
 
-    // 2. Verify free OpenRouter models appear in model selector (and legacy paid ones are gone)
+    // 2. Verify free OpenRouter models and Muse Ember appear in model selector (and legacy paid ones are gone)
     const modelTrigger = page.getByRole("button", {
       name: /Model:/i,
     });
     await expect(modelTrigger).toBeVisible();
     await modelTrigger.click();
+    // Favourites depend on what the demo account saved
+    await page.getByLabel("All models", { exact: true }).click();
 
+    await expect(page.getByText(/Muse Ember 1\.1/i).first()).toBeVisible();
     await expect(
       page.getByText(/Nemotron 3\.5 Super VL/i).first(),
     ).toBeVisible();

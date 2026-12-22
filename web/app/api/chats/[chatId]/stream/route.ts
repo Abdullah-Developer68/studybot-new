@@ -15,23 +15,43 @@ import {
 } from "@/drizzle/schema";
 import { withSession } from "@/lib/api-auth";
 import {
-  DEFAULT_FREE_MODEL_ID,
+  saveWrittenAssignment,
+  templateGuide,
+  wholeParagraphs,
+  writerPrompt,
+} from "@/lib/assignment-writer";
+import {
+  createChatMessageBuilder,
+  messageText,
+  requestOf,
+} from "@/lib/chat-messages";
+import { cleanModelMarkdown } from "@/lib/editor/edit-doc";
+import {
+  DEFAULT_MODEL_ID,
   buildCandidateModels,
   generateTextWithFallback,
+  getModelInputs,
   getOpenRouter,
   getOpenRouterModelOptions,
   isOpenRouterDailyLimitError,
+  rankCandidatesForInputs,
 } from "@/lib/openrouter";
 import { ensureSystemSeeded } from "@/lib/seed";
+import { templateUsableBy } from "@/lib/template-access";
 import { isValidUuid } from "@/lib/utils";
 
 type RouteCtx = { params: Promise<{ chatId: string }> };
+
+// Writing a whole assignment can take a few minutes on free models
+export const maxDuration = 300;
 
 const sendMessageSchema = z.object({
   text: z.string().trim().min(1).max(20000),
   modelId: z.string().trim().optional(),
   skillId: z.string().uuid().nullable().optional(),
   templateId: z.string().uuid().nullable().optional(),
+  // "assignment" writes a whole assignment instead of a chat answer
+  command: z.enum(["assignment"]).nullable().optional(),
   fileIds: z.array(z.string().uuid()).max(10).optional(),
   webSearch: z.boolean().optional(),
   regenerate: z.boolean().optional(),
@@ -45,7 +65,7 @@ function extractCourseCode(text: string): string | null {
   return m ? m[1].replace(/\s+/, " ") : null;
 }
 
-// Streams a verified free OpenRouter response and saves messages (plus optional quiz) to Postgres
+// Streams an OpenRouter response and saves messages (plus optional quiz) to Postgres
 export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
   const { chatId } = await ctx.params;
   if (!isValidUuid(chatId)) {
@@ -82,13 +102,28 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
 
   const {
     text,
-    modelId = DEFAULT_FREE_MODEL_ID,
-    skillId = null,
-    templateId = null,
+    modelId = DEFAULT_MODEL_ID,
     fileIds = [],
     webSearch = false,
     regenerate = false,
   } = parsed.data;
+
+  const readHistory = () =>
+    db
+      .select()
+      .from(messages)
+      .where(eq(messages.chatId, chat.id))
+      .orderBy(asc(messages.createdAt));
+
+  // Answering again uses the skill, template and command of the original request
+  let historyRows = regenerate ? await readHistory() : [];
+  const asked = historyRows.findLast((m) => m.role === "user");
+  const {
+    skillId = null,
+    templateId = null,
+    command = null,
+  } = asked ? requestOf(asked) : parsed.data;
+  const isWriting = command === "assignment";
 
   const [skillRow, templateRow, attachedFiles, modelRow, defaultModelRow] =
     await Promise.all([
@@ -104,7 +139,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
         ? db
             .select()
             .from(templates)
-            .where(eq(templates.id, templateId))
+            .where(and(eq(templates.id, templateId), templateUsableBy(userId)))
             .limit(1)
             .then((r) => r[0] ?? null)
         : Promise.resolve(null),
@@ -123,7 +158,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
       db
         .select()
         .from(models)
-        .where(eq(models.id, DEFAULT_FREE_MODEL_ID))
+        .where(eq(models.id, DEFAULT_MODEL_ID))
         .limit(1)
         .then((r) => r[0] ?? null),
     ]);
@@ -143,6 +178,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
         templateName: templateRow.name,
       });
     }
+    if (command) userParts.push({ type: "command", command });
 
     const [userMsg] = await db
       .insert(messages)
@@ -182,11 +218,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     }
   }
 
-  const historyRows = await db
-    .select()
-    .from(messages)
-    .where(eq(messages.chatId, chat.id))
-    .orderBy(asc(messages.createdAt));
+  if (!regenerate) historyRows = await readHistory();
 
   // When regenerating, exclude the trailing assistant reply from model input so the prompt ends with the user turn
   let regenTargetId: string | null = null;
@@ -199,63 +231,80 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     }
   }
 
-  const conversationMessages = effectiveHistory
-    .slice(-12)
-    .map((m) => {
-      const parts = Array.isArray(m.parts)
-        ? (m.parts as Array<{ type: string; text?: string }>)
-        : [];
-      const content = parts
-        .filter((p) => p.type === "text" && p.text)
-        .map((p) => p.text)
-        .join("\n")
-        .trim();
-      return {
-        role: m.role as "user" | "assistant",
-        content,
-      };
-    })
-    .filter((m) => m.content.length > 0);
+  const windowRows = effectiveHistory.slice(-12);
+  const history = windowRows
+    .map((m) => ({
+      id: m.id as string | null,
+      role: m.role as "user" | "assistant",
+      text: messageText(m.parts),
+    }))
+    .filter((m) => m.text.length > 0);
 
-  if (conversationMessages.length === 0) {
-    conversationMessages.push({ role: "user", content: text });
+  if (history.length === 0) {
+    history.push({ id: null, role: "user", text });
   }
 
+  // Files of every user turn in the window, so earlier uploads stay visible to the model
+  const historyIds = windowRows.map((m) => m.id);
+  const historyFiles =
+    historyIds.length > 0
+      ? await db
+          .select({
+            id: files.id,
+            messageId: files.messageId,
+            kind: files.kind,
+            name: files.name,
+            r2Key: files.r2Key,
+            extractedText: files.extractedText,
+          })
+          .from(files)
+          .where(
+            and(eq(files.userId, userId), inArray(files.messageId, historyIds)),
+          )
+      : [];
+  const { build: buildMessages, inputsNeeded } = createChatMessageBuilder(
+    history,
+    historyFiles,
+  );
+  const messagesFor = async (openrouterId: string) =>
+    (await buildMessages(getModelInputs(openrouterId))).messages;
+
+  const guide = templateRow
+    ? await templateGuide(templateRow.id, userId)
+    : null;
   const systemParts = [
-    "You are StudyBot, a concise, accurate AI study assistant for university students. Use clear Markdown with tables and fenced code blocks when helpful.",
+    isWriting
+      ? writerPrompt({ request: text, template: guide })
+      : "You are StudyBot, a concise, accurate AI study assistant for university students. Use clear Markdown with tables and fenced code blocks when helpful.",
   ];
   if (skillRow) {
     systemParts.push(
       `Active StudyBot Skill (/${skillRow.command} — ${skillRow.name}):\n${skillRow.instructions}`,
     );
   }
-  if (templateRow) {
-    const tplBody = (templateRow.body as { markdown?: string })?.markdown ?? "";
+  if (guide && !isWriting) {
     systemParts.push(
-      `The student referenced template "${templateRow.name}". Structure the assignment cleanly following this template outline:\n${tplBody}`,
+      guide.outline
+        ? `The student referenced the template "${guide.name}". When they ask for a text, structure it like this template:\n${guide.outline}`
+        : `The student referenced the template "${guide.name}". Their text will be placed into it.`,
     );
   }
-  if (attachedFiles.length > 0) {
-    const excerpts = attachedFiles
-      .map(
-        (f) =>
-          `--- File: ${f.name} ---\n${(f.extractedText ?? "").slice(0, 6000)}`,
-      )
-      .join("\n\n");
-    systemParts.push(`Attached course material:\n${excerpts}`);
-  }
-
   const openrouter = getOpenRouter();
-  const candidates = buildCandidateModels(openrouterTarget, webSearch);
+  const candidates = rankCandidatesForInputs(
+    buildCandidateModels(openrouterTarget, webSearch),
+    inputsNeeded,
+  );
   const creditsCost = effectiveModelRow?.costTier ?? 1;
+  const maxOutputTokens = isWriting ? 8192 : 2048;
 
   // Interactive Quiz Mode when the prompt explicitly asks for a quiz
-  if (QUIZ_INTENT_RE.test(text)) {
+  if (!isWriting && QUIZ_INTENT_RE.test(text)) {
     try {
       const rawJson = await generateTextWithFallback({
         modelId: openrouterTarget,
         system: `${systemParts.join("\n\n")}\n\nGenerate a multiple-choice study quiz as STRICT JSON with no markdown fences, matching this exact shape:\n{"intro":"short friendly intro sentence","title":"short quiz title","questions":[{"prompt":"question text","options":["opt A","opt B","opt C","opt D"],"correctIndex":0,"explanation":"short clear explanation"}]}\nInclude 4 high-quality questions.`,
-        prompt: text,
+        buildMessages: messagesFor,
+        inputs: inputsNeeded,
         maxOutputTokens: 2048,
       });
 
@@ -362,7 +411,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
     }
   }
 
-  // Standard streaming response via verified free OpenRouter models with fast failover
+  // Standard streaming response via OpenRouter with fast failover
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -390,76 +439,113 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
         }
       };
 
-      for (const candidate of candidates) {
-        if (req.signal.aborted || dailyLimitHit) break;
+      // Free models can hang, so a model that stays quiet makes way for the next one
+      const deadline = AbortSignal.timeout(isWriting ? 270_000 : 150_000);
+      const waiting = [...candidates];
+      let continued = 0;
+      let isCutOff = false;
+
+      while (waiting.length && !req.signal.aborted && !deadline.aborted) {
+        const candidate = waiting[0];
+        const before = fullReply.length;
+        const quiet = new AbortController();
+        let quietTimer: ReturnType<typeof setTimeout> | undefined;
         let streamErr: unknown = null;
+        let finishReason: string | null = null;
         try {
+          const { messages: candidateMessages, sendsFiles } =
+            await buildMessages(getModelInputs(candidate));
+          // Audio, video and PDFs take longer before the first token
+          const patience = sendsFiles ? 90_000 : isWriting ? 45_000 : 25_000;
+          const stillThere = () => {
+            clearTimeout(quietTimer);
+            quietTimer = setTimeout(() => quiet.abort(), patience);
+          };
+          stillThere();
           const result = streamText({
             model: openrouter(candidate, getOpenRouterModelOptions(candidate)),
             system: systemParts.join("\n\n"),
-            messages: conversationMessages,
-            maxOutputTokens: 2048,
+            messages: fullReply
+              ? [
+                  ...candidateMessages,
+                  { role: "assistant", content: fullReply },
+                  {
+                    role: "user",
+                    content:
+                      "Continue the assignment right after your last sentence. Don't repeat or announce anything.",
+                  },
+                ]
+              : candidateMessages,
+            maxOutputTokens,
             maxRetries: 0,
-            abortSignal: AbortSignal.any([
-              req.signal,
-              AbortSignal.timeout(25_000),
-            ]),
+            abortSignal: AbortSignal.any([req.signal, quiet.signal, deadline]),
             onError: ({ error }) => {
               streamErr = error;
             },
           });
 
           for await (const part of result.fullStream) {
+            stillThere();
             if (part.type === "text-delta" && part.text) {
               fullReply += part.text;
               safeEnqueue(part.text);
             } else if (part.type === "error") {
               streamErr = part.error;
-            }
-          }
-
-          if (fullReply.trim().length > 0) {
-            succeeded = true;
-            break;
-          }
-
-          if (streamErr) {
-            console.error(
-              `[chat/stream] candidate ${candidate} stream error:`,
-              streamErr instanceof Error ? streamErr.message : streamErr,
-            );
-            if (isOpenRouterDailyLimitError(streamErr)) {
-              dailyLimitHit = true;
-              break;
+            } else if (part.type === "abort") {
+              streamErr ??= new Error("The model stopped answering");
+            } else if (part.type === "finish") {
+              finishReason = part.finishReason;
             }
           }
         } catch (err) {
+          streamErr = err;
+        } finally {
+          clearTimeout(quietTimer);
+        }
+
+        if (streamErr) {
           console.error(
             `[chat/stream] candidate ${candidate} failed:`,
-            err instanceof Error ? err.message : err,
+            streamErr instanceof Error ? streamErr.message : streamErr,
           );
-          if (isOpenRouterDailyLimitError(err)) {
-            dailyLimitHit = true;
-            break;
-          }
-          // Avoid duplicating output if tokens were already streamed to the client
-          if (fullReply.trim().length > 0) {
-            succeeded = true;
-            break;
-          }
+          if (isOpenRouterDailyLimitError(streamErr)) dailyLimitHit = true;
         }
+        const wrote = fullReply.length > before;
+        isCutOff = finishReason === "length" || !!streamErr;
+        if (fullReply.trim()) {
+          // A chat answer may end early, an assignment has to be complete
+          if (!isWriting || !isCutOff || dailyLimitHit || continued >= 4) break;
+          continued += 1;
+          if (wrote) {
+            fullReply = `${wholeParagraphs(fullReply)}\n\n`;
+            safeEnqueue("\n\n");
+          }
+          if (!fullReply.trim()) fullReply = "";
+        }
+        if (dailyLimitHit) break;
+        if (finishReason !== "length" || !wrote) waiting.shift();
       }
+      succeeded = fullReply.trim().length > 0;
 
       // Final non-streaming fallback only if nothing streamed and daily quota is not exhausted
-      if (!succeeded && !dailyLimitHit && !req.signal.aborted) {
+      if (
+        !succeeded &&
+        !dailyLimitHit &&
+        !req.signal.aborted &&
+        !deadline.aborted
+      ) {
         try {
           const fallbackText = await generateTextWithFallback({
             modelId: openrouterTarget,
             system: systemParts.join("\n\n"),
-            messages: conversationMessages,
-            maxOutputTokens: 2048,
+            buildMessages: messagesFor,
+            inputs: inputsNeeded,
+            maxOutputTokens,
+            timeoutMs: isWriting ? 60_000 : undefined,
+            complete: isWriting,
           });
           if (fallbackText) {
+            isCutOff = false;
             fullReply = fallbackText;
             succeeded = true;
             safeEnqueue(fallbackText);
@@ -478,6 +564,32 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
       if (succeeded && fullReply.trim()) {
         try {
           let savedMsgId: string | null = null;
+          const parts: Array<Record<string, unknown>> = [
+            {
+              type: "text",
+              text: isWriting ? cleanModelMarkdown(fullReply) : fullReply,
+            },
+          ];
+          if (isWriting) {
+            const written = await saveWrittenAssignment({
+              answer: fullReply,
+              request: text,
+              userId,
+              chatId: chat.id,
+              course: chat.course ?? extractCourseCode(text),
+              templateId: templateRow?.id ?? null,
+            }).catch((err) => {
+              console.error("[chat/stream] saving the assignment failed:", err);
+              return null;
+            });
+            if (written) {
+              parts.push({
+                type: "assignment",
+                assignmentId: written.id,
+                isCutOff,
+              });
+            }
+          }
           if (regenTargetId) {
             const [updated] = await db
               .update(messages)
@@ -485,7 +597,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
                 modelId: persistedModelId,
                 creditsUsed: creditsCost,
                 feedback: null,
-                parts: [{ type: "text", text: fullReply }],
+                parts,
               })
               .where(eq(messages.id, regenTargetId))
               .returning({ id: messages.id });
@@ -500,7 +612,7 @@ export const POST = withSession<RouteCtx>(async (req, ctx, session) => {
                 role: "assistant",
                 modelId: persistedModelId,
                 creditsUsed: creditsCost,
-                parts: [{ type: "text", text: fullReply }],
+                parts,
               })
               .returning({ id: messages.id });
             savedMsgId = assistantMsg?.id ?? null;
