@@ -1,6 +1,17 @@
 export type PlanTier = "free" | "pro" | "max";
 export type BillingInterval = "month" | "year";
 
+export type Plan = {
+  tier: PlanTier;
+  name: string;
+  tagline: string;
+  monthlyPrice: string;
+  yearlyPrice: string;
+  yearlyTotal: string;
+  badge?: string;
+  features: Array<{ text: string; included: boolean }>;
+};
+
 export type UserSettingsData = {
   theme: "light" | "dark" | "system";
   compactSidebar: boolean;

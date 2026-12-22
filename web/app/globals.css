@@ -45,6 +45,10 @@
   --color-skill: var(--skill);
   --color-skill-tint: var(--skill-tint);
   --color-skill-border: var(--skill-border);
+  --color-link: var(--link);
+  --color-link-tint: var(--link-tint);
+  --color-success: var(--success);
+  --color-caution: var(--caution);
 
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -79,6 +83,10 @@
   --skill: #7c3aed;
   --skill-tint: #f4effe;
   --skill-border: #e2d5fc;
+  --link: #2563eb;
+  --link-tint: #e3ebfd;
+  --success: #16a34a;
+  --caution: #eab308;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -118,6 +126,10 @@
   --skill: #a87bf5;
   --skill-tint: #231b33;
   --skill-border: #3a2d57;
+  --link: #60a5fa;
+  --link-tint: #16233f;
+  --success: #22c55e;
+  --caution: #facc15;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -177,6 +189,13 @@
       scrollbar-width: thin;
       scrollbar-color: #3f3f46 transparent;
     }
+  }
+}
+
+/* The landing page's menu links glide to their section */
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-landing]) {
+    scroll-behavior: smooth;
   }
 }
 
