@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import { ArrowUpIcon, BoxIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useActiveChatId } from "@/hooks/use-active-chat-id";
 import { useIsMobile } from "@/hooks/use-media-query";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,13 @@ import {
   useIsSkillsMenuOpen,
   usePickedSkill,
 } from "@/zustand/stores/composer-store";
-import { useActiveConversation } from "@/zustand/stores/conversation-store";
+import {
+  useConversationActions,
+  useConversationStatus,
+  useIsReplying,
+  useOpenChatId,
+} from "@/zustand/stores/conversation-store";
+import { useSelectedModel } from "@/zustand/stores/models-store";
 import { useSkills } from "@/zustand/stores/skills-store";
 import { ContextMeter } from "./context-meter";
 import { ModelSelector } from "./model-selector";
@@ -34,15 +41,29 @@ export function ChatInput({ className }: { className?: string }) {
   const menuId = useId();
   const [attachTextScroll, textScrollbar] = useScrollbar<HTMLTextAreaElement>();
   const isMobile = useIsMobile();
-  const isNewChat = useActiveConversation() === null;
+  const activeChatId = useActiveChatId();
+  const isNewChat = useOpenChatId() === null;
   const text = useComposerText();
   const skill = usePickedSkill();
   const menuOpen = useIsSkillsMenuOpen();
   const skills = useSkills();
   const highlighted = useHighlightedOptionId();
   const createOpen = useIsCreateSkillOpen();
-  const canSend = useCanSend();
+  const hasText = useCanSend();
+  const hasModel = useSelectedModel() !== undefined;
+  const isReplying = useIsReplying();
+  const isChatReady = useConversationStatus() === "ready";
+  const canSend = hasText && hasModel && isChatReady && !isReplying;
   const actions = useComposerActions();
+  const { messageSent } = useConversationActions();
+
+  // A picked skill is sent as its slash command
+  const send = () => {
+    if (!canSend) return;
+    const command = skill ? `/${skill.command}` : "";
+    messageSent(activeChatId, `${command} ${text}`.trim());
+    actions.composerCleared();
+  };
 
   const menuSide = isNewChat && !isMobile ? "bottom" : "top";
 
@@ -86,7 +107,7 @@ export function ChatInput({ className }: { className?: string }) {
       !event.nativeEvent.isComposing
     ) {
       event.preventDefault();
-      actions.messageSent();
+      send();
     }
   };
 
@@ -179,7 +200,7 @@ export function ChatInput({ className }: { className?: string }) {
               className="shrink-0 rounded-full disabled:opacity-35"
               disabled={!canSend}
               aria-label="Send message"
-              onClick={actions.messageSent}
+              onClick={send}
             >
               <ArrowUpIcon strokeWidth={1.75} />
             </Button>
