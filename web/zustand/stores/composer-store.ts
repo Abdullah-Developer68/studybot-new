@@ -22,7 +22,8 @@ type ComposerStore = {
     createSkillClosed: () => void;
     // Reopens the "/" menu after saving a new skill
     skillSaved: () => void;
-    messageSent: () => void;
+    // Runs once the message is on its way
+    composerCleared: () => void;
   };
 };
 
@@ -60,8 +61,7 @@ const useComposerStore = create<ComposerStore>()((set) => ({
         isSkillsMenuDismissed: false,
         highlightedOptionId: null,
       }),
-    messageSent: () =>
-      set((s) => (canSend(s) ? { text: "", pickedSkillId: null } : s)),
+    composerCleared: () => set({ text: "", pickedSkillId: null }),
   },
 }));
 

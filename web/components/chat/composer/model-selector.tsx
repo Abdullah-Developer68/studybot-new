@@ -1,6 +1,12 @@
 "use client";
 
-import { CheckIcon, ChevronDownIcon, SearchIcon, StarIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  LockIcon,
+  SearchIcon,
+  StarIcon,
+} from "lucide-react";
 import { ProviderLogo } from "@/components/global/brand";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,14 +23,16 @@ import {
 } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/use-media-query";
 import { useScrollbar } from "@/hooks/use-scrollbar";
+import { REASONING_LABELS } from "@/lib/reasoning-labels";
 import { cn } from "@/lib/utils";
-import type { PickerFilter, ReasoningLevel } from "@/types/model";
+import type { PickerFilter } from "@/types/model";
 import {
   useIsModelSelected,
   useIsPickerFilterActive,
   useIsPickerOpen,
   useModel,
   useModelsActions,
+  useModelsStatus,
   usePickerFilterLabel,
   usePickerQuery,
   useProviders,
@@ -33,35 +41,41 @@ import {
   useVisibleModels,
 } from "@/zustand/stores/models-store";
 
-const reasoningLabels: Record<ReasoningLevel, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  "extra-high": "Extra High",
-  max: "Max",
-};
-
 // Model button and picker (popover on desktop, bottom drawer on phones)
 export function ModelSelector() {
   const isMobile = useIsMobile();
   const selected = useSelectedModel();
   const reasoning = useSelectedReasoningLevel();
+  const status = useModelsStatus();
   const open = useIsPickerOpen();
   const { pickerOpened, pickerClosed } = useModelsActions();
   const onOpenChange = (next: boolean) =>
     next ? pickerOpened() : pickerClosed();
 
+  const label = reasoning ? REASONING_LABELS[reasoning] : null;
   const trigger = (
     <Button
       variant="ghost"
-      className="h-8 gap-1.5 rounded-full px-2.5 text-[13px] text-muted-foreground"
-      aria-label={`Model: ${selected.name}, reasoning: ${reasoningLabels[reasoning]}`}
+      className="h-8 min-w-0 gap-1.5 rounded-full px-2.5 text-[13px] text-muted-foreground"
+      aria-label={
+        selected
+          ? `Model: ${selected.name}${label ? `, reasoning: ${label}` : ""}`
+          : "Choose a model"
+      }
     >
-      <ProviderLogo provider={selected.provider} className="size-4" />
-      <span className="truncate text-foreground">{selected.name}</span>
-      <span className="hidden text-xs text-muted-foreground sm:inline">
-        {reasoningLabels[reasoning]}
-      </span>
+      {selected ? (
+        <>
+          <ProviderLogo provider={selected.provider} className="size-4" />
+          <span className="truncate text-foreground">{selected.name}</span>
+          <span className="hidden text-xs text-muted-foreground sm:inline">
+            {label}
+          </span>
+        </>
+      ) : status === "loading" ? (
+        <span className="h-3 w-24 animate-pulse rounded-full bg-muted" />
+      ) : (
+        <span>Models unavailable</span>
+      )}
       <ChevronDownIcon className="size-3.5" strokeWidth={1.75} />
     </Button>
   );
@@ -104,6 +118,7 @@ function ModelPicker() {
   const isMobile = useIsMobile();
   const query = usePickerQuery();
   const list = useVisibleModels();
+  const status = useModelsStatus();
   const providers = useProviders();
   const { pickerSearched } = useModelsActions();
   const [attachRailScroll, railScrollbar] = useScrollbar<HTMLElement>();
@@ -162,7 +177,11 @@ function ModelPicker() {
             ))}
             {list.length === 0 && (
               <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-                No models found.
+                {status === "failed"
+                  ? "Models could not be loaded. Close this and try again."
+                  : status === "loading"
+                    ? "Loading models…"
+                    : "No models found."}
               </p>
             )}
           </div>
@@ -210,12 +229,34 @@ function RailItem({
   );
 }
 
-// Compact model row: colored icon, name, checkmark when active, and favourite star
+// Model row: icon, name, and either a lock or a favourite star
 function ModelRow({ id }: { id: string }) {
   const model = useModel(id);
   const selected = useIsModelSelected(id);
   const { modelSelected, favouriteToggled } = useModelsActions();
   if (!model) return null;
+
+  if (model.locked) {
+    return (
+      <div
+        role="option"
+        aria-selected={false}
+        aria-disabled="true"
+        title="Upgrade your plan to use this model"
+        className="flex cursor-not-allowed items-center gap-2.5 rounded-md py-2 pr-3.5 pl-2.5 opacity-45"
+      >
+        <ProviderLogo provider={model.provider} className="size-[18px]" />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+          {model.name}
+        </span>
+        <LockIcon
+          aria-label="Locked"
+          className="size-3.5 shrink-0"
+          strokeWidth={1.75}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -269,35 +310,46 @@ function ReasoningPane() {
   const model = useSelectedModel();
   const activeLevel = useSelectedReasoningLevel();
   const { reasoningLevelSelected } = useModelsActions();
+  if (!model) return null;
 
   return (
-    <div className="flex shrink-0 flex-col border-t border-border sm:w-[196px] sm:border-t-0 sm:border-l">
+    <div className="flex min-h-0 shrink-0 flex-col border-t border-border sm:w-[196px] sm:border-t-0 sm:border-l">
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 text-xs text-muted-foreground">
         <span>Reasoning</span>
         <span className="truncate">{model.name}</span>
       </div>
 
+      {model.reasoningOptions.length === 0 && (
+        <p className="px-3.5 py-4 text-xs text-muted-foreground">
+          This model has no levels to choose from.
+        </p>
+      )}
+
       <div
         role="radiogroup"
         aria-label={`Reasoning level for ${model.name}`}
-        className="flex flex-col gap-0.5 p-1.5"
+        className="scrollbar-none flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5"
       >
-        {model.reasoningLevels.map((level) => {
+        {model.reasoningOptions.map(({ level, locked }) => {
           const isSelected = level === activeLevel;
-          const isDefault = level === model.defaultReasoning;
+          const isDefault = level === model.defaultReasoningEffort;
           return (
             <button
               key={level}
               type="button"
               role="radio"
               aria-checked={isSelected}
+              aria-disabled={locked || undefined}
+              title={locked ? "Upgrade your plan to use this level" : undefined}
               onClick={() => reasoningLevelSelected(level)}
               className={cn(
-                "flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+                "flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                // Beats the global button cursor rule
+                locked ? "cursor-not-allowed! opacity-45" : "hover:bg-muted/60",
                 isSelected && "bg-muted font-medium hover:bg-muted",
               )}
             >
-              <span>{reasoningLabels[level]}</span>
+              <span>{REASONING_LABELS[level]}</span>
               <span className="flex items-center gap-1.5">
                 {isDefault && !isSelected && (
                   <span className="text-xs font-normal text-muted-foreground">
@@ -306,6 +358,13 @@ function ReasoningPane() {
                 )}
                 {isSelected && (
                   <CheckIcon className="size-3.5 shrink-0" strokeWidth={2} />
+                )}
+                {locked && (
+                  <LockIcon
+                    aria-label="Locked"
+                    className="size-3.5 shrink-0"
+                    strokeWidth={1.75}
+                  />
                 )}
               </span>
             </button>

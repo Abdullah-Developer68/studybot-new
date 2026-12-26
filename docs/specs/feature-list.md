@@ -140,6 +140,8 @@ The editor edits Markdown files: every template is stored as a `.md` file. Uploa
 
 ## 9. Pricing
 
+> Plan names, prices, credits and rollover below are out of date. The current plans are Free, Lite ($10), Pro ($20) and Ultra ($100), see [models-spec.md](models-spec.md#2-plan-tiers--credit-distribution). The other limits in this table have not been decided for the new plans.
+
 | | Free (£0) | Pro (£5.59/mo, yearly) | Max (£11.99/mo, yearly) |
 | --- | --- | --- | --- |
 | Credits per month | 200 | 2,000 | 6,000 |

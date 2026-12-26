@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { SidebarMode } from "@/types/ui";
+import { useConversationActions } from "@/zustand/stores/conversation-store";
 import {
   useExpandSidebar,
   useIsSheetOpen,
@@ -39,7 +40,13 @@ import {
   useSidebarMode,
   useUIActions,
 } from "@/zustand/stores/ui-store";
-import { useUser } from "@/zustand/stores/user-store";
+import {
+  usePlanLabel,
+  useUserEmail,
+  useUserInitials,
+  useUserName,
+} from "@/zustand/stores/user-store";
+import { AccountMenu } from "./account-menu";
 import { StudyBotMark } from "@/components/global/brand";
 import { ChatSearch } from "./chat-search";
 import { ThemeToggle } from "@/components/global/theme-toggle";
@@ -169,9 +176,16 @@ function SheetHeaderActions() {
 // New chat is the /chat page; the sheet closes after navigating
 function NewChatButton() {
   const { sheetClosed } = useUIActions();
+  const { newChatStarted } = useConversationActions();
   return (
     <Button asChild className="h-9 w-full gap-2 rounded-full text-sm">
-      <Link href="/chat" onClick={sheetClosed}>
+      <Link
+        href="/chat"
+        onClick={() => {
+          newChatStarted();
+          sheetClosed();
+        }}
+      >
         <PlusIcon strokeWidth={1.75} />
         New chat
       </Link>
@@ -216,45 +230,59 @@ function ModeToggle() {
 }
 
 function AccountButton({ inSheet }: { inSheet: boolean }) {
-  const user = useUser();
+  const name = useUserName();
+  const email = useUserEmail();
+  const initials = useUserInitials();
+  const plan = usePlanLabel();
+  const Icon = inSheet ? SettingsIcon : ChevronsUpDownIcon;
+
+  if (!name) return <AccountSkeleton />;
 
   return (
-    <button
-      type="button"
-      className="flex items-center gap-2.5 rounded-md p-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
-        {user.initials}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-medium">
-          {user.name}
+    <AccountMenu>
+      <button
+        type="button"
+        className="flex items-center gap-2.5 rounded-md p-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
+          {initials}
         </span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {user.email}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-medium">
+            {name}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {email}
+          </span>
         </span>
+        <Badge variant="outline" className="h-[22px] rounded-full px-2 text-xs">
+          {plan}
+        </Badge>
+        <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
+      </button>
+    </AccountMenu>
+  );
+}
+
+// Same height as the account button, so nothing moves when the session loads
+function AccountSkeleton() {
+  return (
+    <div aria-hidden className="flex items-center gap-2.5 p-2">
+      <span className="size-8 shrink-0 animate-pulse rounded-full bg-muted" />
+      <span className="flex h-9 flex-1 flex-col justify-center gap-2">
+        <span className="h-3 w-24 animate-pulse rounded-full bg-muted" />
+        <span className="h-2.5 w-32 animate-pulse rounded-full bg-muted" />
       </span>
-      <Badge variant="outline" className="h-[22px] rounded-full px-2 text-xs">
-        {user.plan}
-      </Badge>
-      {inSheet ? (
-        <SettingsIcon
-          className="size-4 text-muted-foreground"
-          strokeWidth={1.75}
-        />
-      ) : (
-        <ChevronsUpDownIcon
-          className="size-4 text-muted-foreground"
-          strokeWidth={1.75}
-        />
-      )}
-    </button>
+    </div>
   );
 }
 
 // Collapsed icon rail (60px wide)
 function SidebarRail({ className }: { className?: string }) {
-  const user = useUser();
+  const name = useUserName();
+  const initials = useUserInitials();
+  const plan = usePlanLabel();
+  const { newChatStarted } = useConversationActions();
   const modeToggle = useModeToggle();
 
   return (
@@ -306,7 +334,7 @@ function SidebarRail({ className }: { className?: string }) {
             size="icon-lg"
             className="rounded-full [&_svg:not([class*='size-'])]:size-[18px]"
           >
-            <Link href="/chat" aria-label="New chat">
+            <Link href="/chat" aria-label="New chat" onClick={newChatStarted}>
               <PlusIcon strokeWidth={1.75} />
             </Link>
           </Button>
@@ -320,14 +348,23 @@ function SidebarRail({ className }: { className?: string }) {
       </RailButton>
 
       <span className="flex-1" />
-      <button
-        type="button"
-        title={`${user.name} · ${user.plan}`}
-        aria-label={`${user.name}, ${user.plan} plan`}
-        className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground shadow-[0_0_0_2px_var(--background),0_0_0_3px_var(--input)] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {user.initials}
-      </button>
+      {name ? (
+        <AccountMenu>
+          <button
+            type="button"
+            title={`${name} · ${plan}`}
+            aria-label={`${name}, ${plan} plan`}
+            className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground shadow-[0_0_0_2px_var(--background),0_0_0_3px_var(--input)] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {initials}
+          </button>
+        </AccountMenu>
+      ) : (
+        <span
+          aria-hidden
+          className="size-8 animate-pulse rounded-full bg-muted"
+        />
+      )}
     </aside>
   );
 }
