@@ -38,7 +38,7 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 | AI detection | ZeroGPT Business API (`detectText`): one AI score plus flagged sentences; per-paragraph scores are worked out from those | Self-hosted detector | Commercial detectors keep up with new models. |
 | Humanizer | Our own rewrite pipeline through OpenRouter. Citations and quotes are swapped for placeholders before the rewrite, then re-scanned | A third-party humanizer API | This is the only way to guarantee "keep citations and quotes", and it keeps ZDR. |
 | Billing | Polar (merchant of record): Checkout, Customer Portal, Subscriptions and usage-based billing, with webhooks to our Route Handlers | Paddle (merchant of record) | Stripe doesn't onboard businesses registered in Pakistan. As merchant of record, Polar handles global VAT and sales tax, and it has a TypeScript SDK and Next.js adapter. Polar pays out through Stripe Connect Express, so confirm Pakistan is on its payout list before building (see open risks). |
-| Rate limits | Upstash Redis (`@upstash/ratelimit`), model catalogue cache | Postgres advisory locks | Stops credit-drain abuse on chat, scans and exports. |
+| Rate limits | Upstash Redis (`@upstash/ratelimit`) | Postgres advisory locks | Stops credit-drain abuse on chat, scans and exports. |
 | Monitoring | PostHog (`posthog-js`, `posthog-node`) + Langfuse, with message bodies redacted | Sentry, Datadog | Product analytics, performance tracking, and LLM cost tracing without storing student text. |
 
 ## Data model

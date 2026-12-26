@@ -43,7 +43,14 @@ Handled by Better Auth (`rate_limits` in Postgres, see [auth-spec.md](auth-spec.
 - `"account exists"` & `"use Google"` emails: 1 / hour per account
 
 ### App REST APIs (`/api/*`)
-Use `@upstash/ratelimit` + `@upstash/redis` (already installed in `web/package.json`; Free tier: 500K commands/month, 10K cmd/s).
+Use `@upstash/ratelimit` + `@upstash/redis` (already installed in `web/package.json`; Free tier: 500K commands/month, 10K cmd/s) with the **Sliding Window** algorithm (`Ratelimit.slidingWindow`) across all app limiters, plus `ephemeralCache` so repeated retries from already-blocked users are rejected in memory without consuming Redis commands.
+
+| Limiter | Algorithm & Limit | Scope |
+| --- | --- | --- |
+| `api` | `slidingWindow(60, "1 m")` | General REST APIs (`GET /api/models`, chats, favourites, settings) |
+| `aiFree` | `slidingWindow(10, "1 m")` | AI routes (`POST /api/chat`, scans, humanizer) for `free` accounts |
+| `aiPaid` | `slidingWindow(20, "1 m")` | AI routes (`POST /api/chat`, scans, humanizer) for `lite`, `pro`, and `ultra` accounts |
+| `upload` | `slidingWindow(10, "1 m")` | File uploads and DOCX/PDF exports |
 
 ```ts
 // web/lib/rate-limit.ts
@@ -52,11 +59,33 @@ import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
 const redis = Redis.fromEnv(); // UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN
+const ephemeralCache = new Map<string, number>();
 
 export const limiters = {
-  api: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(60, "1 m"), prefix: "rl:api" }),
-  ai: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(20, "1 m"), prefix: "rl:ai" }),
-  upload: new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(10, "1 m"), prefix: "rl:upload" }),
+  api: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(60, "1 m"),
+    ephemeralCache,
+    prefix: "rl:api",
+  }),
+  aiFree: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, "1 m"),
+    ephemeralCache,
+    prefix: "rl:ai:free",
+  }),
+  aiPaid: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(20, "1 m"),
+    ephemeralCache,
+    prefix: "rl:ai:paid",
+  }),
+  upload: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, "1 m"),
+    ephemeralCache,
+    prefix: "rl:upload",
+  }),
 };
 
 export async function checkLimit(limiter: Ratelimit, key: string) {
