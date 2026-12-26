@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { FILE_ICONS } from "@/public/asset";
 import { useAttachment, useMessage } from "@/zustand/stores/conversation-store";
 import { useScrollbar } from "@/hooks/use-scrollbar";
 
@@ -29,11 +30,7 @@ export function FileChip({ id }: { id: string }) {
     <div className="flex min-w-0 items-center gap-2.5 rounded-md border border-border bg-card py-2 pr-3 pl-2">
       {file.kind === "pdf" || file.kind === "docx" ? (
         <Image
-          src={
-            file.kind === "pdf"
-              ? "/icons/files/pdf.svg"
-              : "/icons/files/word.svg"
-          }
+          src={file.kind === "pdf" ? FILE_ICONS.pdf : FILE_ICONS.word}
           alt={file.kind === "pdf" ? "PDF file" : "DOCX document"}
           width={32}
           height={32}

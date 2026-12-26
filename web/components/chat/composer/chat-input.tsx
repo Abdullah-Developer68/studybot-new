@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { ArrowUpIcon, BoxIcon, GlobeIcon, PlusIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, BoxIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-media-query";
@@ -15,7 +15,6 @@ import {
   useHighlightedOptionId,
   useIsCreateSkillOpen,
   useIsSkillsMenuOpen,
-  useIsWebSearchOn,
   usePickedSkill,
 } from "@/zustand/stores/composer-store";
 import { useActiveConversation } from "@/zustand/stores/conversation-store";
@@ -38,7 +37,6 @@ export function ChatInput({ className }: { className?: string }) {
   const isNewChat = useActiveConversation() === null;
   const text = useComposerText();
   const skill = usePickedSkill();
-  const webSearch = useIsWebSearchOn();
   const menuOpen = useIsSkillsMenuOpen();
   const skills = useSkills();
   const highlighted = useHighlightedOptionId();
@@ -172,18 +170,6 @@ export function ChatInput({ className }: { className?: string }) {
               aria-label="Add files"
             >
               <PlusIcon strokeWidth={1.75} />
-            </Button>
-            <Button
-              variant="ghost"
-              aria-pressed={webSearch}
-              onClick={actions.webSearchToggled}
-              className={cn(
-                "h-8 gap-1.5 rounded-full px-3 text-[13px] text-muted-foreground",
-                webSearch && "bg-muted text-foreground",
-              )}
-            >
-              <GlobeIcon className="size-3.5" strokeWidth={1.75} />
-              Search
             </Button>
             <ModelSelector />
             <span className="flex-1" />

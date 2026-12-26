@@ -7,7 +7,6 @@ export const CREATE_SKILL_OPTION = "create-skill";
 type ComposerStore = {
   text: string;
   pickedSkillId: string | null;
-  isWebSearchOn: boolean;
   // Stays true after Esc so the "/" menu stays closed until the user types
   isSkillsMenuDismissed: boolean;
   // Highlighted "/" menu row; null means the first skill
@@ -23,7 +22,6 @@ type ComposerStore = {
     createSkillClosed: () => void;
     // Reopens the "/" menu after saving a new skill
     skillSaved: () => void;
-    webSearchToggled: () => void;
     messageSent: () => void;
   };
 };
@@ -39,7 +37,6 @@ const canSend = (s: ComposerStore) =>
 const useComposerStore = create<ComposerStore>()((set) => ({
   text: "",
   pickedSkillId: null,
-  isWebSearchOn: false,
   isSkillsMenuDismissed: false,
   highlightedOptionId: null,
   isCreateSkillOpen: false,
@@ -63,7 +60,6 @@ const useComposerStore = create<ComposerStore>()((set) => ({
         isSkillsMenuDismissed: false,
         highlightedOptionId: null,
       }),
-    webSearchToggled: () => set((s) => ({ isWebSearchOn: !s.isWebSearchOn })),
     messageSent: () =>
       set((s) => (canSend(s) ? { text: "", pickedSkillId: null } : s)),
   },
@@ -71,7 +67,6 @@ const useComposerStore = create<ComposerStore>()((set) => ({
 
 // State selectors
 export const useComposerText = () => useComposerStore((s) => s.text);
-export const useIsWebSearchOn = () => useComposerStore((s) => s.isWebSearchOn);
 export const useIsCreateSkillOpen = () =>
   useComposerStore((s) => s.isCreateSkillOpen);
 

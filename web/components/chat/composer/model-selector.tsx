@@ -1,18 +1,7 @@
 "use client";
 
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  EyeIcon,
-  GlobeIcon,
-  InfoIcon,
-  LightbulbIcon,
-  ListFilterIcon,
-  LockIcon,
-  SearchIcon,
-  SparklesIcon,
-  StarIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronDownIcon, SearchIcon, StarIcon } from "lucide-react";
+import { ProviderLogo } from "@/components/global/brand";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -27,8 +16,9 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/use-media-query";
+import { useScrollbar } from "@/hooks/use-scrollbar";
 import { cn } from "@/lib/utils";
-import type { Capability, PickerFilter } from "@/types/model";
+import type { PickerFilter, ReasoningLevel } from "@/types/model";
 import {
   useIsModelSelected,
   useIsPickerFilterActive,
@@ -36,28 +26,26 @@ import {
   useModel,
   useModelsActions,
   usePickerFilterLabel,
-  usePickerHeading,
   usePickerQuery,
   useProviders,
   useSelectedModel,
+  useSelectedReasoningLevel,
   useVisibleModels,
 } from "@/zustand/stores/models-store";
-import { ProviderLogo } from "@/components/global/brand";
-import { useScrollbar } from "@/hooks/use-scrollbar";
 
-const capabilityMeta: Record<
-  Capability,
-  { label: string; Icon: typeof EyeIcon }
-> = {
-  images: { label: "Images", Icon: EyeIcon },
-  reasoning: { label: "Reasoning", Icon: LightbulbIcon },
-  web: { label: "Web", Icon: GlobeIcon },
+const reasoningLabels: Record<ReasoningLevel, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  "extra-high": "Extra High",
+  max: "Max",
 };
 
 // Model button and picker (popover on desktop, bottom drawer on phones)
 export function ModelSelector() {
   const isMobile = useIsMobile();
   const selected = useSelectedModel();
+  const reasoning = useSelectedReasoningLevel();
   const open = useIsPickerOpen();
   const { pickerOpened, pickerClosed } = useModelsActions();
   const onOpenChange = (next: boolean) =>
@@ -66,10 +54,14 @@ export function ModelSelector() {
   const trigger = (
     <Button
       variant="ghost"
-      className="h-8 gap-1.5 rounded-full px-3 text-[13px] text-muted-foreground"
-      aria-label={`Model: ${selected.name}`}
+      className="h-8 gap-1.5 rounded-full px-2.5 text-[13px] text-muted-foreground"
+      aria-label={`Model: ${selected.name}, reasoning: ${reasoningLabels[reasoning]}`}
     >
-      {selected.name}
+      <ProviderLogo provider={selected.provider} className="size-4" />
+      <span className="truncate text-foreground">{selected.name}</span>
+      <span className="hidden text-xs text-muted-foreground sm:inline">
+        {reasoningLabels[reasoning]}
+      </span>
       <ChevronDownIcon className="size-3.5" strokeWidth={1.75} />
     </Button>
   );
@@ -83,7 +75,7 @@ export function ModelSelector() {
         <DrawerContent className="max-h-[85vh]! bg-card">
           <DrawerTitle className="sr-only">Choose a model</DrawerTitle>
           <DrawerDescription className="sr-only">
-            Pick the AI model StudyBot uses for this chat.
+            Pick the AI model and reasoning level for this chat.
           </DrawerDescription>
           {panel}
         </DrawerContent>
@@ -107,10 +99,10 @@ export function ModelSelector() {
   );
 }
 
+// Three-column layout on desktop: provider rail, model list, reasoning levels
 function ModelPicker() {
   const isMobile = useIsMobile();
   const query = usePickerQuery();
-  const heading = usePickerHeading();
   const list = useVisibleModels();
   const providers = useProviders();
   const { pickerSearched } = useModelsActions();
@@ -120,95 +112,65 @@ function ModelPicker() {
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-col text-foreground",
-        isMobile ? "max-h-[calc(85vh-24px)]" : "max-h-[min(640px,70vh)]",
+        "flex min-h-0 flex-col text-foreground sm:flex-row",
+        isMobile ? "max-h-[calc(85vh-24px)]" : "h-[340px]",
       )}
     >
-      <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <SparklesIcon className="size-4" strokeWidth={1.75} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Unlock every model with Max</p>
-          <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            £11.99 / month · 3× the credits of Pro
-          </p>
-        </div>
-        <Button className="h-8 rounded-full px-3 text-[13px]">Upgrade</Button>
-      </div>
-
-      <div className="flex items-center gap-2 border-b border-border py-2.5 pr-3 pl-4 text-muted-foreground">
-        <SearchIcon className="size-4 shrink-0" strokeWidth={1.75} />
-        <input
-          value={query}
-          onChange={(event) => pickerSearched(event.target.value)}
-          placeholder="Search models…"
-          aria-label="Search models"
-          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground"
-          aria-label="Filter models"
-        >
-          <ListFilterIcon strokeWidth={1.75} />
-        </Button>
-      </div>
-
-      <div className="relative flex min-h-0 flex-1">
-        <nav
-          ref={attachRailScroll}
-          aria-label="Providers"
-          className="scrollbar-none flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border py-2"
-        >
-          <RailItem filter="favourites">
-            <StarIcon className="size-[18px] fill-current" strokeWidth={1.75} />
-          </RailItem>
-          <span className="my-1 h-px w-6 bg-border" />
-          {providers.map((p) => (
-            <RailItem key={p.id} filter={p.id}>
-              <ProviderLogo
-                provider={p.id}
-                className="size-[18px] opacity-60"
+      <div className="flex min-h-0 flex-1">
+        <div className="relative flex shrink-0 border-r border-border">
+          <nav
+            ref={attachRailScroll}
+            aria-label="Providers"
+            className="scrollbar-none flex w-12 flex-col items-center gap-1 overflow-y-auto py-2"
+          >
+            <RailItem filter="favourites">
+              <StarIcon
+                className="size-[18px] fill-current"
+                strokeWidth={1.75}
               />
             </RailItem>
-          ))}
-        </nav>
-        {railScrollbar}
-
-        <div
-          ref={attachListScroll}
-          role="listbox"
-          aria-label="Models"
-          className="scrollbar-none flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
-        >
-          <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-            {heading}
-          </p>
-          {list.map((model) => (
-            <ModelRow key={model.id} id={model.id} />
-          ))}
-          {list.length === 0 && (
-            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-              No models found.
-            </p>
-          )}
+            <span className="my-1 h-px w-6 bg-border" />
+            {providers.map((p) => (
+              <RailItem key={p.id} filter={p.id}>
+                <ProviderLogo provider={p.id} className="size-[18px]" />
+              </RailItem>
+            ))}
+          </nav>
+          {railScrollbar}
         </div>
-        {listScrollbar}
+
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3 text-muted-foreground">
+            <SearchIcon className="size-4 shrink-0" strokeWidth={1.75} />
+            <input
+              value={query}
+              onChange={(event) => pickerSearched(event.target.value)}
+              placeholder="Search models…"
+              aria-label="Search models"
+              className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+
+          <div
+            ref={attachListScroll}
+            role="listbox"
+            aria-label="Models"
+            className="scrollbar-none flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
+          >
+            {list.map((model) => (
+              <ModelRow key={model.id} id={model.id} />
+            ))}
+            {list.length === 0 && (
+              <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                No models found.
+              </p>
+            )}
+          </div>
+          {listScrollbar}
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-        {Object.values(capabilityMeta).map(({ label, Icon }) => (
-          <span key={label} className="flex items-center gap-1.5">
-            <Icon className="size-[13px]" strokeWidth={1.75} />
-            {label}
-          </span>
-        ))}
-        <span className="ml-auto font-mono text-[11.5px]">
-          £ fewer credits · £££ more
-        </span>
-      </div>
+      <ReasoningPane />
     </div>
   );
 }
@@ -233,91 +195,123 @@ function RailItem({
       aria-pressed={active}
       onClick={() => pickerFilterChosen(filter)}
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        "relative flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
         active && "bg-muted text-foreground",
       )}
     >
       {children}
+      {active && (
+        <span
+          aria-hidden
+          className="absolute top-2 right-0 bottom-2 w-0.5 rounded-full bg-foreground"
+        />
+      )}
     </button>
   );
 }
 
+// Compact model row: colored icon, name, checkmark when active, and favourite star
 function ModelRow({ id }: { id: string }) {
   const model = useModel(id);
   const selected = useIsModelSelected(id);
-  const { modelSelected } = useModelsActions();
+  const { modelSelected, favouriteToggled } = useModelsActions();
   if (!model) return null;
 
   return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      onClick={() => modelSelected(id)}
+    <div
       className={cn(
-        "flex w-full gap-3 rounded-md px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+        "flex items-center gap-1 rounded-md pr-1.5 transition-colors hover:bg-muted/60",
         selected && "bg-muted hover:bg-muted",
       )}
     >
-      <ProviderLogo
-        provider={model.provider}
-        className={cn("mt-px", model.locked && "opacity-45")}
-      />
-      <span className={cn("min-w-0 flex-1", model.locked && "opacity-45")}>
-        <span className="flex items-center gap-2 text-sm font-medium">
-          <span className="truncate">{model.name}</span>
-          <span
-            aria-label={`Cost ${model.cost} of 3`}
-            className="font-mono text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground"
-          >
-            {"£".repeat(model.cost)}
-            <span className="text-input">{"£".repeat(3 - model.cost)}</span>
-          </span>
-          <StarIcon
-            aria-label={model.favourite ? "Favourite" : "Not a favourite"}
-            className={cn(
-              "size-3.5 shrink-0",
-              model.favourite ? "fill-current text-foreground" : "text-faint",
-            )}
-            strokeWidth={1.75}
-          />
-        </span>
-        <span className="mt-[3px] block truncate text-[12.5px] text-muted-foreground">
-          {model.description}
-        </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1.5">
-        {model.locked ? (
-          <span className="inline-flex h-5 items-center gap-1 rounded-full bg-primary px-[7px] text-[11px] font-medium text-primary-foreground">
-            <LockIcon className="size-[11px]" strokeWidth={1.75} />
-            Max
-          </span>
-        ) : (
-          <span className="flex gap-0.5 rounded-full border border-border bg-card p-0.5">
-            {model.capabilities.map((cap) => {
-              const { label, Icon } = capabilityMeta[cap];
-              return (
-                <span
-                  key={cap}
-                  title={label}
-                  className="flex h-5 w-[22px] items-center justify-center text-muted-foreground"
-                >
-                  <Icon className="size-[13px]" strokeWidth={1.75} />
-                  <span className="sr-only">{label}</span>
-                </span>
-              );
-            })}
-          </span>
-        )}
-        {selected ? (
-          <CheckIcon className="mr-1.5 size-4" strokeWidth={1.75} />
-        ) : (
-          <InfoIcon
-            className="mr-[7px] size-3.5 text-faint"
-            strokeWidth={1.75}
+      <button
+        type="button"
+        role="option"
+        aria-selected={selected}
+        onClick={() => modelSelected(id)}
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md py-2 pl-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <ProviderLogo provider={model.provider} className="size-[18px]" />
+        <span className="truncate text-sm font-medium">{model.name}</span>
+        {selected && (
+          <CheckIcon
+            className="size-3.5 shrink-0 text-muted-foreground"
+            strokeWidth={2}
           />
         )}
-      </span>
-    </button>
+      </button>
+
+      <button
+        type="button"
+        aria-label={
+          model.favourite
+            ? `Remove ${model.name} from favourites`
+            : `Add ${model.name} to favourites`
+        }
+        aria-pressed={model.favourite}
+        onClick={() => favouriteToggled(id)}
+        className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <StarIcon
+          className={cn(
+            "size-3.5",
+            model.favourite ? "fill-current text-foreground" : "text-faint",
+          )}
+          strokeWidth={1.75}
+        />
+      </button>
+    </div>
+  );
+}
+
+// Right column showing reasoning effort levels for the selected model
+function ReasoningPane() {
+  const model = useSelectedModel();
+  const activeLevel = useSelectedReasoningLevel();
+  const { reasoningLevelSelected } = useModelsActions();
+
+  return (
+    <div className="flex shrink-0 flex-col border-t border-border sm:w-[196px] sm:border-t-0 sm:border-l">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 text-xs text-muted-foreground">
+        <span>Reasoning</span>
+        <span className="truncate">{model.name}</span>
+      </div>
+
+      <div
+        role="radiogroup"
+        aria-label={`Reasoning level for ${model.name}`}
+        className="flex flex-col gap-0.5 p-1.5"
+      >
+        {model.reasoningLevels.map((level) => {
+          const isSelected = level === activeLevel;
+          const isDefault = level === model.defaultReasoning;
+          return (
+            <button
+              key={level}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() => reasoningLevelSelected(level)}
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+                isSelected && "bg-muted font-medium hover:bg-muted",
+              )}
+            >
+              <span>{reasoningLabels[level]}</span>
+              <span className="flex items-center gap-1.5">
+                {isDefault && !isSelected && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    Default
+                  </span>
+                )}
+                {isSelected && (
+                  <CheckIcon className="size-3.5 shrink-0" strokeWidth={2} />
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

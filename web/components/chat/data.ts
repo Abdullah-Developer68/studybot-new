@@ -75,6 +75,7 @@ export const providers: Provider[] = [
   { id: "deepseek", name: "DeepSeek" },
   { id: "mistral", name: "Mistral" },
   { id: "qwen", name: "Qwen" },
+  { id: "grok", name: "Grok" },
 ];
 
 export const models: Model[] = [
@@ -86,6 +87,8 @@ export const models: Model[] = [
     cost: 2,
     favourite: true,
     capabilities: ["images", "reasoning", "web"],
+    reasoningLevels: ["low", "medium", "high", "extra-high"],
+    defaultReasoning: "medium",
   },
   {
     id: "claude-sonnet-5-5",
@@ -95,6 +98,8 @@ export const models: Model[] = [
     cost: 2,
     favourite: true,
     capabilities: ["images", "reasoning"],
+    reasoningLevels: ["low", "medium", "high", "extra-high"],
+    defaultReasoning: "medium",
   },
   {
     id: "claude-opus-5-5",
@@ -104,6 +109,8 @@ export const models: Model[] = [
     cost: 3,
     favourite: true,
     capabilities: ["images", "reasoning"],
+    reasoningLevels: ["low", "medium", "high", "extra-high", "max"],
+    defaultReasoning: "medium",
     locked: true,
   },
   {
@@ -114,6 +121,8 @@ export const models: Model[] = [
     cost: 1,
     favourite: true,
     capabilities: ["images", "reasoning", "web"],
+    reasoningLevels: ["low", "medium", "high"],
+    defaultReasoning: "medium",
   },
   {
     id: "gemini-3-5-flash-lite",
@@ -123,6 +132,8 @@ export const models: Model[] = [
     cost: 1,
     favourite: false,
     capabilities: ["images"],
+    reasoningLevels: ["low", "medium"],
+    defaultReasoning: "low",
   },
   {
     id: "deepseek-v4",
@@ -132,6 +143,8 @@ export const models: Model[] = [
     cost: 1,
     favourite: true,
     capabilities: ["reasoning"],
+    reasoningLevels: ["low", "medium", "high", "extra-high"],
+    defaultReasoning: "high",
   },
   {
     id: "grok-5",
@@ -141,6 +154,8 @@ export const models: Model[] = [
     cost: 3,
     favourite: true,
     capabilities: ["web"],
+    reasoningLevels: ["low", "medium", "high"],
+    defaultReasoning: "medium",
     locked: true,
   },
 ];

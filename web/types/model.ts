@@ -15,6 +15,8 @@ export type Provider = {
 // Its a placeholder capabilites will be shared by open router.
 export type Capability = "images" | "reasoning" | "web";
 
+export type ReasoningLevel = "low" | "medium" | "high" | "extra-high" | "max";
+
 export type Model = {
   id: string;
   name: string;
@@ -24,6 +26,8 @@ export type Model = {
   cost: 1 | 2 | 3;
   favourite: boolean;
   capabilities: Capability[];
+  reasoningLevels: ReasoningLevel[];
+  defaultReasoning: ReasoningLevel;
   // Needs the Max plan
   locked?: boolean;
 };

@@ -1,5 +1,7 @@
+import Image from "next/image";
 import { PenToolIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MODEL_ICONS } from "@/public/asset";
 import type { ProviderId } from "@/types/model";
 
 // StudyBot logo mark
@@ -22,7 +24,10 @@ export function StudyBotMark({
   );
 }
 
-// Uses CSS mask so the logo matches the current text color
+// LobeHub icons that are monochrome and should adapt to light/dark foreground
+const monochromeProviders = new Set<ProviderId>(["openai", "grok"]);
+
+// Renders the LobeHub SVG for a model provider
 export function ProviderLogo({
   provider,
   className,
@@ -30,16 +35,31 @@ export function ProviderLogo({
   provider: ProviderId;
   className?: string;
 }) {
+  const icon = MODEL_ICONS[provider];
+
+  if (monochromeProviders.has(provider)) {
+    return (
+      <span
+        aria-hidden
+        className={cn("inline-block size-5 shrink-0 bg-foreground", className)}
+        style={{
+          maskImage: `url(${icon.src})`,
+          maskSize: "contain",
+          maskRepeat: "no-repeat",
+          maskPosition: "center",
+        }}
+      />
+    );
+  }
+
   return (
-    <span
+    <Image
+      src={icon}
+      alt=""
       aria-hidden
-      className={cn("inline-block size-5 shrink-0 bg-current", className)}
-      style={{
-        maskImage: `url(/icons/models/${provider}.svg)`,
-        maskSize: "contain",
-        maskRepeat: "no-repeat",
-        maskPosition: "center",
-      }}
+      width={20}
+      height={20}
+      className={cn("size-5 shrink-0", className)}
     />
   );
 }
