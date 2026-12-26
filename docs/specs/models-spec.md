@@ -1,6 +1,6 @@
 # Models, Plans & Credits Spec
 
-**Status:** Ready for review (UI exists with placeholder data; DB schema updates and REST APIs not wired yet)
+**Status:** Built and checked against the dev database on 2026-12-26. Not covered: nothing writes `subscriptions` yet (that needs the Polar webhooks), so every real account is on Free.
 
 ## 1. Goals & Rules
 
@@ -390,11 +390,11 @@ sequenceDiagram
 
 ## 8. Acceptance Checks
 
-- [ ] No hardcoded provider allowlist or model list exists on the client.
-- [ ] `planTierEnum` in `web/drizzle/schema/enums.ts` is updated to `["free", "lite", "pro", "ultra"]` and credit allowances match Free (`150`), Lite `$10` (`5,000`), Pro `$20` (`10,000`), Ultra `$100` (`50,000`) at `1,000 credits = $1.00` upstream cost.
-- [ ] Drizzle schema `check()` constraints on `models` reject disallowed providers, mismatched `isDefault` vs `minPlan = 'free'`, invalid effort values, `freeReasoningEfforts` outside `reasoningEfforts`, and `defaultReasoningEffort` outside `reasoningEfforts`.
-- [ ] Drizzle Kit custom migration applies `SELECT`-only grants for `studybot_app` on `models` and `model_capabilities`, `EXECUTE` on `public.heal_model_reasoning()`, and `BEFORE INSERT OR UPDATE` triggers on `messages`, `user_settings`, and `user_favourite_models`.
-- [ ] On a Free account, only `meta/muse-ember-1.1` is selectable (and starred by default), and only **`low`** and **`medium`** reasoning levels are unlocked (defaulting to `medium`); all other models and reasoning levels are grayed out with a `LockIcon` and rejected (`403`) on the server if submitted.
-- [ ] Normal chats make zero OpenRouter metadata fetches; a `400` effort error triggers `wrapLanguageModel` middleware, fetches `/api/v1/model/{slug}`, re-clamps, retries once, calls `heal_model_reasoning()` via Drizzle in `after()`, and shows a subtle inline shift note.
-- [ ] Sliding Window rate limits (`@upstash/ratelimit` with `ephemeralCache`) enforce 60/min on `GET /api/models` & `POST /api/models/favourites`, 10/min on `POST /api/chat` for `free`, and 20/min for `lite`/`pro`/`ultra` (returning `429` with `Retry-After`).
-- [ ] Running `pnpm models:refresh` as `postgres` updates reasoning metadata for existing DB rows via Drizzle without adding new models.
+- [x] No hardcoded provider allowlist or model list exists on the client.
+- [x] `planTierEnum` in `web/drizzle/schema/enums.ts` is updated to `["free", "lite", "pro", "ultra"]` and credit allowances match Free (`150`), Lite `$10` (`5,000`), Pro `$20` (`10,000`), Ultra `$100` (`50,000`) at `1,000 credits = $1.00` upstream cost.
+- [x] Drizzle schema `check()` constraints on `models` reject disallowed providers, mismatched `isDefault` vs `minPlan = 'free'`, invalid effort values, `freeReasoningEfforts` outside `reasoningEfforts`, and `defaultReasoningEffort` outside `reasoningEfforts`.
+- [x] Drizzle Kit custom migration applies `SELECT`-only grants for `studybot_app` on `models` and `model_capabilities`, `EXECUTE` on `public.heal_model_reasoning()`, and `BEFORE INSERT OR UPDATE` triggers on `messages`, `user_settings`, and `user_favourite_models`.
+- [x] On a Free account, only `meta/muse-ember-1.1` is selectable (and starred by default), and only **`low`** and **`medium`** reasoning levels are unlocked (defaulting to `medium`); all other models and reasoning levels are grayed out with a `LockIcon` and rejected (`403`) on the server if submitted.
+- [x] Normal chats make zero OpenRouter metadata fetches; a `400` effort error triggers `wrapLanguageModel` middleware, fetches `/api/v1/model/{slug}`, re-clamps, retries once, calls `heal_model_reasoning()` via Drizzle in `after()`, and shows a subtle inline shift note.
+- [x] Sliding Window rate limits (`@upstash/ratelimit` with `ephemeralCache`) enforce 60/min on `GET /api/models` & `POST /api/models/favourites`, 10/min on `POST /api/chat` for `free`, and 20/min for `lite`/`pro`/`ultra` (returning `429` with `Retry-After`).
+- [x] Running `pnpm models:refresh` as `postgres` updates reasoning metadata for existing DB rows via Drizzle without adding new models.

@@ -1,6 +1,6 @@
 # StudyBot architecture
 
-The proposed system and database design for StudyBot. **None of the backend is built yet.** `web/` has the chat UI and Zustand stores with mock data, but no API routes, no Drizzle schema and no workers. These diagrams are the plan to build against.
+The proposed system and database design for StudyBot. **Part of the backend is built:** the Drizzle schema and migrations, email and password sign-in, models and plan locks, credits, streaming chat, and rate limits. Files, templates, assignments, scans, exports, billing and background jobs are not built. The diagrams are the original plan, so where they differ from the code, `web/drizzle/schema` is right.
 
 Open the `.html` files in a browser. They were made with the `diagram-design` skill using the `studybot` profile (colours from `web/app/globals.css`). The design was reviewed by Gemini (see [Gemini review](#gemini-review)).
 
@@ -25,7 +25,7 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 | App and API | Next.js 16 Route Handlers as REST APIs for everything, called with axios. No Server Actions | Server Actions, or tRPC | One way to reach the server: plain REST that any client can call and that's easy to test. `useChat` streams, webhook signatures and binary downloads need Route Handlers anyway. |
 | Auth | Better Auth (Drizzle adapter, sessions in Postgres) | Clerk | Users and sessions live in our own database, so account deletion is one place and it costs less. Open to anyone; no student verification. Sign-in methods: email + password and Google OAuth, linked when the email matches. |
 | Transactional email | Resend (`resend` SDK) for Better Auth verification and password-reset emails | Nodemailer + SMTP, Postmark | Simple TypeScript SDK and a free tier (about 3,000 emails a month, 100 a day) that covers development and early launch. Needs our own verified domain to send to real users. |
-| LLM gateway | OpenRouter through `@openrouter/ai-sdk-provider`, with ZDR provider routing | One SDK per provider | Already installed, covers every model in the picker, and lets the server lock Max-only models. |
+| LLM gateway | OpenRouter through `@openrouter/ai-sdk-provider`, with ZDR provider routing | One SDK per provider | Already installed, covers every model in the picker, and lets the server lock models by plan. |
 | Streaming | Vercel AI SDK (`streamText`, `useChat`, streamdown) | Custom SSE | Already installed. Typed tool parts can render citations, quizzes and document cards in the chat. `onFinish` saves the reply and settles credits. |
 | Search | `fuse.js` on the client for data already loaded in the stores (threads, templates, document names). Postgres `pg_trgm` with GIN trigram indexes on the server, as a debounced fallback when the client finds nothing | Meilisearch or Typesense | Client search is instant and typo-tolerant. `pg_trgm` covers records not loaded yet, with no extra service to run. See [fuzzy-search-spec.md](../specs/fuzzy-search-spec.md). |
 | Vectors | Postgres `pgvector` with an HNSW index, 1536-dimension embeddings | Qdrant or Pinecone | One database: chunk search can join on files and threads, and deletes cascade. |
@@ -54,9 +54,9 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 
 | Enum | Values |
 | --- | --- |
-| `plan_tier` | `free`, `pro`, `max` |
-| `sub_status` | `active`, `trialing`, `past_due`, `canceled`, `incomplete` |
-| `msg_role` | `user`, `assistant`, `system` |
+| `plan_tier` | `free`, `lite`, `pro`, `ultra` |
+| `sub_status` | `incomplete`, `incomplete_expired`, `trialing`, `active`, `past_due`, `canceled`, `unpaid`, `paused`, `trial_ended` |
+| `message_role` | `user`, `assistant`, `system` |
 | `file_status` | `uploading`, `processing`, `ready`, `failed` |
 | `tpl_category` | `essay`, `lab_report`, `report`, `cover_page`, `custom` |
 | `asg_status` | `draft`, `in_progress`, `submitted` |
@@ -94,7 +94,7 @@ Open the `.html` files in a browser. They were made with the `diagram-design` sk
 
 Credits are grants plus an append-only ledger, never a single balance column.
 
-1. **Grant.** Each renewal inserts a `credit_grants` row. Its `expires_at` is the period end plus the rollover months: Free 0, Pro 1, Max 3.
+1. **Grant.** Each renewal inserts a `credit_grants` row. Its `expires_at` is the period end plus the rollover months: Free 0, Lite 1, Pro 2, Ultra 3. The code creates it on the first message of a period (`web/lib/credits.ts`).
 2. **Reserve.** Before a stream or job starts:
    - lock the user's live grants (`SELECT … FOR UPDATE`);
    - write `reserve` entries for the worst-case cost, using grants that expire first;
@@ -114,7 +114,7 @@ The diagram-design budget is at most 5 tables per schema diagram and 8 entities 
 | `courses` | Course tags such as BIO 210 on threads and assignments |
 | `thread_shares` | Share links for a chat (token, expiry) |
 | `quiz_sessions` | Quiz mode answers and progress |
-| `model_catalog` | Model list, credit cost, Max-only lock, ZDR support; synced from OpenRouter |
+| `models`, `model_capabilities` | Model list, credit reserve, plan lock and reasoning levels; added by hand (see [models-spec.md](../specs/models-spec.md)) |
 
 ## Gemini review
 
