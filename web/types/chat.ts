@@ -1,11 +1,11 @@
+import type { UIMessage } from "ai";
+import type { ReasoningEffort } from "./model";
+
+// Chat as listed in the sidebar and sent by GET /api/chats
 export type Thread = {
   id: string;
   title: string;
-};
-
-export type ThreadGroup = {
-  label: string;
-  threads: Thread[];
+  updatedAt: string;
 };
 
 type DocumentExtension = "pdf" | "docx" | "xlsx" | "pptx";
@@ -20,16 +20,20 @@ export type Attachment = {
   id: string;
   name: string;
   kind: AttachmentKind;
-  meta: string;
 };
 
-export type Message =
-  | { id: string; role: "user"; text: string; attachments: Attachment[] }
-  | { id: string; role: "assistant"; meta?: string };
-
-export type Conversation = {
-  course: string;
-  // Percent of context window used
-  contextUsed: number;
-  messages: Message[];
+// Extra details the server sends with an assistant reply
+export type ReplyMetadata = {
+  modelName?: string;
+  // These differ when the model no longer has the picked effort
+  requestedEffort?: ReasoningEffort | null;
+  usedEffort?: ReasoningEffort | null;
+  creditsUsed?: number;
+  // Percent of the context window used after this reply
+  contextUsed?: number;
 };
+
+export type ChatMessage = UIMessage<ReplyMetadata>;
+
+// Reply of GET /api/chats/[chatId]
+export type ChatResponse = Thread & { messages: ChatMessage[] };
