@@ -4,7 +4,7 @@
 
 - **Built:** email and password sign-up with a verified email, sign-in, sign-out, sessions with the cookie cache, `withSession`, `requireSession`, `/chat` protection, and the auth rate limits.
 - **Not built:** Google sign-in, password reset, the `admin` plugin and bans, the "account exists" email, and the daily cleanup of unverified accounts.
-- **Left to set up:** a password for `studybot_app` (the app still connects as `postgres`), and Resend. Without Resend, the verification link is printed in the dev terminal.
+- **Left to set up:** a password for `studybot_app` (the app still connects as `postgres`), and Resend. Without Resend, the verification link is printed in the dev terminal, or in the runtime logs of a Vercel preview.
 
 ## 1. Key Decisions
 

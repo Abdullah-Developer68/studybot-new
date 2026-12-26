@@ -14,6 +14,10 @@ import { env } from "@/lib/env";
 export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
+  // Each Vercel deployment also has its own address, next to the branch one
+  trustedOrigins: process.env.VERCEL_URL
+    ? [`https://${process.env.VERCEL_URL}`]
+    : [],
   database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true }),
   advanced: { database: { generateId: "uuid" } },
 
