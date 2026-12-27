@@ -12,11 +12,9 @@ const globalForDb = globalThis as typeof globalThis & {
   pgClient?: ReturnType<typeof postgres>;
 };
 
-// Supabase's transaction pooler does not support prepared statements, and it hangs
-// when two queries share a connection, so each connection runs one at a time
+// Supabase's transaction pooler does not support prepared statements
 const client =
-  globalForDb.pgClient ??
-  postgres(connectionString, { prepare: false, max_pipeline: 1 });
+  globalForDb.pgClient ?? postgres(connectionString, { prepare: false });
 
 if (process.env.NODE_ENV !== "production") {
   globalForDb.pgClient = client;
