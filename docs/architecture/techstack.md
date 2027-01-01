@@ -22,6 +22,7 @@ The reasons and alternatives for each choice are in the "Stack choices" table in
 | Theming | `next-themes` (light, dark, system) | 0.4.6 | In use |
 | Fonts | Geist and Geist Mono (`next/font/google`) | — | In use |
 | Markdown for streamed replies | Streamdown | 2.8.1 | Installed |
+| Code blocks in replies | shadcn/ui `code-block` with `shiki` syntax highlighting (each language loads on first use) | shiki 4.8.3 | In use |
 | Client fuzzy search | `fuse.js`, for data already loaded in the stores | — | Planned |
 
 ## Backend

@@ -4,6 +4,7 @@ These are the general rules of state management and best practices of zustand th
 
 1.  Use Zustand as the state mangement library
 2.  Passing props leads to prop drilling ,so it's not allowed. You need to share the data from the respective store of the components.
+    - Exception: props are fine when a library passes them to our component (like Streamdown giving a code block its `children`), and when using shadcn UI components (like `value` on a copy button).
 
 ---
 

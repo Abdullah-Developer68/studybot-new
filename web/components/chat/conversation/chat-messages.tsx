@@ -12,6 +12,7 @@ import {
   RefreshCwIcon,
   ThumbsUpIcon,
 } from "lucide-react";
+import { AnswerCodeBlock } from "@/components/chat/conversation/answer-code-block";
 import { Button } from "@/components/ui/button";
 import { FILE_ICONS } from "@/public/asset";
 import { REASONING_LABELS } from "@/lib/reasoning-labels";
@@ -32,6 +33,8 @@ const markdownComponents: Components = {
   table: ({ children }) => (
     <AnswerTable>{children as React.ReactNode}</AnswerTable>
   ),
+  // Fenced code only; inline code keeps Streamdown's style
+  pre: AnswerCodeBlock,
 };
 
 const textOf = (message: ChatMessage) =>
