@@ -8,6 +8,8 @@ import {
   useHasThreads,
   useIsThreadActive,
   useThreadSearchQuery,
+  useThreadsActions,
+  useThreadsStatus,
   useThreadTitle,
   useVisibleThreadGroups,
 } from "@/zustand/stores/threads-store";
@@ -19,7 +21,14 @@ export function Threads({ className }: { className?: string }) {
   const hasThreads = useHasThreads();
   const visible = useVisibleThreadGroups();
   const query = useThreadSearchQuery();
+  const status = useThreadsStatus();
 
+  if (!hasThreads && status === "loading") {
+    return <ThreadsSkeleton className={className} />;
+  }
+  if (!hasThreads && status === "failed") {
+    return <ThreadsFailed className={className} />;
+  }
   if (!hasThreads) {
     return <ThreadsEmpty className={className} />;
   }
@@ -124,6 +133,40 @@ function ThreadsEmpty({ className }: { className?: string }) {
       <p className="text-xs leading-normal text-muted-foreground">
         Your conversations will be listed here, grouped by day.
       </p>
+    </div>
+  );
+}
+
+function ThreadsSkeleton({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn("flex flex-col gap-3 px-2 pt-3", className)}>
+      {["w-16", "w-44", "w-36", "w-48"].map((width) => (
+        <span
+          key={width}
+          className={cn("h-3 animate-pulse rounded-full bg-muted", width)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ThreadsFailed({ className }: { className?: string }) {
+  const { threadsRequested } = useThreadsActions();
+  return (
+    <div
+      className={cn(
+        "flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground",
+        className,
+      )}
+    >
+      Your chats could not be loaded.
+      <button
+        type="button"
+        onClick={threadsRequested}
+        className="rounded-sm font-medium text-foreground underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        Try again
+      </button>
     </div>
   );
 }

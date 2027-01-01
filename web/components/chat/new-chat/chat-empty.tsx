@@ -1,17 +1,17 @@
 "use client";
 
 import { StudyBotMark } from "@/components/global/brand";
-import { useUser } from "@/zustand/stores/user-store";
+import { useFirstName } from "@/zustand/stores/user-store";
 
 export function ChatGreeting() {
-  const { firstName } = useUser();
+  const firstName = useFirstName();
 
   return (
     <div className="flex flex-col items-center gap-3.5 text-center">
       <StudyBotMark className="size-12 rounded-xl" iconClassName="size-6" />
       <div>
         <h1 className="text-[22px] font-medium tracking-[-0.03em] text-balance sm:text-2xl">
-          What are we studying today, {firstName}?
+          What are we studying today{firstName && `, ${firstName}`}?
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           Ask a question, or drop in lecture slides, notes or a reading

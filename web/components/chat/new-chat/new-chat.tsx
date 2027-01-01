@@ -1,11 +1,32 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { ChatInput } from "@/components/chat/composer/chat-input";
+import { Conversation } from "@/components/chat/conversation/conversation";
 import { useScrollbar } from "@/hooks/use-scrollbar";
+import {
+  useHasReplyStarted,
+  useOpenChatId,
+} from "@/zustand/stores/conversation-store";
 import { ChatDisclaimer, ChatGreeting } from "./chat-empty";
 
-// On phones, the greeting stays centered while the input sits at the bottom
+// Shows the greeting until the first message is sent. The chat then gets its own
+// page as soon as the server has saved it, which is when the reply starts.
 export function NewChat() {
+  const router = useRouter();
+  const chatId = useOpenChatId();
+  const hasReplyStarted = useHasReplyStarted();
+
+  useEffect(() => {
+    if (chatId && hasReplyStarted) router.replace(`/chat/${chatId}`);
+  }, [router, chatId, hasReplyStarted]);
+
+  return chatId ? <Conversation /> : <NewChatWelcome />;
+}
+
+// On phones, the greeting stays centered while the input sits at the bottom
+function NewChatWelcome() {
   const [attachScroll, scrollbar] = useScrollbar<HTMLElement>();
 
   return (

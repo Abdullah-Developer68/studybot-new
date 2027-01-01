@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { PenToolIcon } from "lucide-react";
+import { PenToolIcon, SparklesIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MODEL_ICONS } from "@/public/asset";
 import type { ProviderId } from "@/types/model";
@@ -25,7 +25,7 @@ export function StudyBotMark({
 }
 
 // LobeHub icons that are monochrome and should adapt to light/dark foreground
-const monochromeProviders = new Set<ProviderId>(["openai", "grok"]);
+const monochromeProviders = new Set<ProviderId>(["openai"]);
 
 // Renders the LobeHub SVG for a model provider
 export function ProviderLogo({
@@ -36,6 +36,15 @@ export function ProviderLogo({
   className?: string;
 }) {
   const icon = MODEL_ICONS[provider];
+  if (!icon) {
+    return (
+      <SparklesIcon
+        aria-hidden
+        className={cn("size-5 shrink-0", className)}
+        strokeWidth={1.75}
+      />
+    );
+  }
 
   if (monochromeProviders.has(provider)) {
     return (

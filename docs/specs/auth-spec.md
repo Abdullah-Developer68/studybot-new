@@ -1,6 +1,10 @@
 # Authentication & Roles Spec
 
-**Status:** Draft (nothing built yet)
+**Status:** Partly built (2026-12-26), only what the models and rate-limiting specs needed.
+
+- **Built:** email and password sign-up with a verified email, sign-in, sign-out, sessions with the cookie cache, `withSession`, `requireSession`, `/chat` protection, and the auth rate limits.
+- **Not built:** Google sign-in, password reset, the `admin` plugin and bans, the "account exists" email, and the daily cleanup of unverified accounts.
+- **Left to set up:** a password for `studybot_app` (the app still connects as `postgres`), and Resend. Without Resend, the verification link is printed in the dev terminal, or in the runtime logs of a Vercel preview.
 
 ## 1. Key Decisions
 
@@ -547,7 +551,7 @@ export default handleSchedule(async () => {
 - [ ] Daily Vercel Schedule deletes unverified credential-only users older than 24h without touching verified or Google accounts.
 - [ ] Google-only users cannot sign in with password (generic error, no email), get `"use Google"` on forgot-password with no link, and cannot have a `credential` account inserted.
 - [ ] Sign-in sets `session_token` + encrypted 5-part JWE `session_data`; hot requests make 0 `sessions` queries; expired cache refreshes from Postgres; tampering signs user out.
-- [ ] No `"use server"` anywhere in `web/`. Every `app/api/**/route.ts` handler (except `/api/auth`) is wrapped in `withSession`, `withAdmin`, or `withFreshSession`.
+- [x] No `"use server"` anywhere in `web/`. Every `app/api/**/route.ts` handler (except `/api/auth`) is wrapped in `withSession`, `withAdmin`, or `withFreshSession`.
 - [ ] An API call with no session returns `401` JSON (not a redirect), and the axios interceptor lands the user on `/sign-in?next=<path>`. An expired cache on an API call refreshes the `session_data` cookie.
 - [ ] `requireAdmin()` and `withAdmin()` read Postgres directly (promotions, demotions, and bans apply immediately); normal routes reflect revocations/bans within 5 minutes; bumping `cookieCache.version` invalidates all caches.
 - [ ] `studybot_app` gets permission denied on `admin.*` and cannot alter `users.role`; `anon` key reads nothing; all 15 `/api/auth/admin/*` endpoints return `404`; 6th sign-in/min returns `429` from Better Auth.

@@ -1,6 +1,13 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
-export const planTierEnum = pgEnum("plan_tier", ["free", "pro", "max"]);
+export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
+
+export const planTierEnum = pgEnum("plan_tier", [
+  "free",
+  "lite",
+  "pro",
+  "ultra",
+]);
 
 export const billingIntervalEnum = pgEnum("billing_interval", [
   "month",
@@ -28,6 +35,22 @@ export const creditReasonEnum = pgEnum("credit_reason", [
   "rollover",
   "expiry",
   "refund",
+]);
+
+export const grantSourceEnum = pgEnum("grant_source", [
+  "plan",
+  "topup",
+  "proration",
+  "adjustment",
+]);
+
+export const ledgerKindEnum = pgEnum("ledger_kind", [
+  "grant",
+  "reserve",
+  "settle",
+  "release",
+  "expire",
+  "adjustment",
 ]);
 
 export const themeEnum = pgEnum("theme", ["light", "dark", "system"]);

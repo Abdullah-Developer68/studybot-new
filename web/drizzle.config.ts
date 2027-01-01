@@ -13,7 +13,7 @@ export default defineConfig({
   schema: "./drizzle/schema/index.ts",
   out: "./drizzle/migrations",
   dialect: "postgresql",
-  // Trigram indexes need pg_trgm: enable it in Supabase (Database > Extensions) before the first push
+  // The first migration enables pg_trgm for the trigram indexes
   // Only manage our tables; Supabase owns auth, storage, realtime, vault and extensions
   schemaFilter: ["public"],
   // Session pooler (5432): the transaction pooler breaks schema introspection

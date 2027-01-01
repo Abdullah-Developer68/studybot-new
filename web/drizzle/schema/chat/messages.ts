@@ -29,6 +29,8 @@ export const messages = pgTable(
     modelId: text("model_id").references(() => models.id, {
       onDelete: "restrict",
     }),
+    // Effort the model actually ran with, after clamping
+    reasoningEffort: text("reasoning_effort"),
     skillId: uuid("skill_id").references(() => skills.id, {
       onDelete: "set null",
     }),
@@ -42,9 +44,15 @@ export const messages = pgTable(
   },
   (t) => [
     index("idx_messages_chat_created").on(t.chatId, t.createdAt),
+    // Lets a model row be deleted without scanning every message
+    index("idx_messages_model").on(t.modelId),
     index("idx_messages_skill")
       .on(t.skillId)
       .where(sql`${t.skillId} IS NOT NULL`),
     check("ck_messages_feedback", sql`${t.feedback} IN (-1, 1)`),
+    check(
+      "ck_messages_reasoning_effort",
+      sql`${t.reasoningEffort} IS NULL OR ${t.reasoningEffort} IN ('none','minimal','low','medium','high','xhigh','max')`,
+    ),
   ],
 );

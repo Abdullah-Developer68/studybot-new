@@ -12,7 +12,7 @@ const globalForDb = globalThis as typeof globalThis & {
   pgClient?: ReturnType<typeof postgres>;
 };
 
-// Disable prefetch because Supabase Transaction pool mode does not support prepared statements
+// Supabase's transaction pooler does not support prepared statements
 const client =
   globalForDb.pgClient ?? postgres(connectionString, { prepare: false });
 

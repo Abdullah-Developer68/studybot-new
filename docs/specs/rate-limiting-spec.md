@@ -1,6 +1,6 @@
 # Rate Limiting Spec
 
-**Status:** Draft (nothing built yet)
+**Status:** App limits built and checked on 2026-12-26. The edge rule is staged on the Vercel project but **not published**, so it isn't live yet.
 
 ## 1. Strategy (2 Layers)
 
@@ -107,5 +107,5 @@ export async function checkLimit(limiter: Ratelimit, key: string) {
 ## 4. Acceptance Checks
 
 - [ ] Sending >120 req/min from one IP to `/api/*` returns `429` from Vercel Firewall with zero function invocations.
-- [ ] Exceeding an Upstash limiter returns `429` JSON `{ error: { code: "RATE_LIMITED", message } }` with `Retry-After`.
-- [ ] Auth per-endpoint limits still enforce tighter bounds (e.g., 6th sign-in/min returns `429`).
+- [x] Exceeding an Upstash limiter returns `429` JSON `{ error: { code: "RATE_LIMITED", message } }` with `Retry-After`.
+- [x] Auth per-endpoint limits still enforce tighter bounds (e.g., 6th sign-in/min returns `429`).
