@@ -1,0 +1,239 @@
+/* Landing page theme, from the "L05 Midnight" designs (mn-* tokens).
+   The values live on .midnight, so they never touch the app screens. */
+
+/* Screens tall enough to pin the "Six jobs" section while scrolling */
+@custom-variant pin (@media (min-height: 560px));
+/* Short laptops and sideways tablets */
+@custom-variant short (@media (min-width: 768px) and (max-height: 820px));
+
+@theme inline {
+  --font-hand: var(--font-caveat), cursive;
+
+  --color-mn-paper: var(--mn-paper);
+  --color-mn-surface: var(--mn-surface);
+  --color-mn-quiet: var(--mn-quiet);
+  --color-mn-line: var(--mn-line);
+  --color-mn-ink: var(--mn-ink);
+  --color-mn-on-ink: var(--mn-on-ink);
+  --color-mn-body: var(--mn-body);
+  --color-mn-accent: var(--mn-accent);
+  --color-mn-amber: var(--mn-amber);
+  --color-mn-nav: var(--mn-nav);
+
+  /* Black sections */
+  --color-mn-zone: var(--mn-zone);
+  --color-mn-z-ink: var(--mn-z-ink);
+  --color-mn-z-body: var(--mn-z-body);
+  --color-mn-z-mute: var(--mn-z-mute);
+  --color-mn-z-card: var(--mn-z-card);
+  --color-mn-z-line: var(--mn-z-line);
+  --color-mn-z-edge: var(--mn-z-edge);
+  --color-mn-z-glow: var(--mn-z-glow);
+  --color-mn-z-amber: var(--mn-z-amber);
+
+  /* Floating cards, app windows and the featured plan */
+  --color-mn-float: var(--mn-float);
+  --color-mn-float-line: var(--mn-float-line);
+  --color-mn-win: var(--mn-win);
+  --color-mn-win-bar: var(--mn-win-bar);
+  --color-mn-win-line: var(--mn-win-line);
+  --color-mn-win-dot: var(--mn-win-dot);
+  --color-mn-best: var(--mn-best);
+  --color-mn-best-ink: var(--mn-best-ink);
+  --color-mn-best-body: var(--mn-best-body);
+  --color-mn-best-line: var(--mn-best-line);
+  --color-mn-key-line: var(--mn-key-line);
+
+  --shadow-mn-card: 0 1px 2px var(--mn-sh-1), 0 18px 40px -20px var(--mn-sh-2);
+  --shadow-mn-float: 0 2px 4px var(--mn-sh-1), 0 24px 48px -16px var(--mn-sh-3);
+  --shadow-mn-picture: 0 30px 60px -24px var(--mn-sh-3);
+  --shadow-mn-window: 0 24px 50px -18px var(--mn-win-sh);
+
+  --animate-mn-drift: mn-drift 7s ease-in-out infinite alternate;
+
+  @keyframes mn-drift {
+    from {
+      translate: 0 -5px;
+    }
+    to {
+      translate: 0 6px;
+    }
+  }
+}
+
+.midnight {
+  --mn-paper: #f4f6f9;
+  --mn-surface: #ffffff;
+  --mn-quiet: #eceff4;
+  --mn-line: #dde2ea;
+  --mn-ink: #0f1116;
+  --mn-on-ink: #ffffff;
+  --mn-body: #5d6470;
+  --mn-accent: #0f6157;
+  --mn-amber: #8a5a00;
+  --mn-nav: #000000;
+  --mn-grid: #e5e9f0;
+  --mn-glow: #ffffff;
+  --mn-dots: #cbd2dd;
+
+  --mn-zone: #050506;
+  --mn-z-ink: #f4f5f7;
+  --mn-z-body: #a5aab5;
+  --mn-z-mute: #7f8692;
+  --mn-z-card: #16181d;
+  --mn-z-line: #2a2c33;
+  --mn-z-edge: transparent;
+  --mn-z-glow: #2b2c31;
+  --mn-z-amber: #f4c55f;
+
+  --mn-float: #ffffff;
+  --mn-float-line: #e6eaf0;
+  --mn-win: #ffffff;
+  --mn-win-bar: #f4f6f9;
+  --mn-win-line: #e6eaf0;
+  --mn-win-dot: #cdd3dc;
+  --mn-best: #050506;
+  --mn-best-ink: #ffffff;
+  --mn-best-body: #a5aab5;
+  --mn-best-line: #2a2c33;
+  --mn-key-side: #000000;
+  --mn-key-a: #454852;
+  --mn-key-b: #1c1d22;
+  --mn-key-line: #1c1d22;
+
+  --mn-sh-1: rgb(15 17 22 / 5%);
+  --mn-sh-2: rgb(15 17 22 / 16%);
+  --mn-sh-3: rgb(15 17 22 / 22%);
+  --mn-win-sh: rgb(0 0 0 / 45%);
+
+  /* Sunset by day, moonlight by night */
+  --mn-sky-1: #2a3068;
+  --mn-sky-2: #8a5c8c;
+  --mn-sky-3: #edae7c;
+  --mn-sun: #ffd9a0;
+  --mn-halo: rgb(255 217 160 / 65%);
+  --mn-star: rgb(255 255 255 / 20%);
+  --mn-hill-1: #8c5c8e;
+  --mn-hill-2: #6b4478;
+  --mn-hill-3: #e08f45;
+  --mn-hill-3b: #a95a2c;
+  --mn-hill-4: #5e3a2a;
+  --mn-hill-4b: #38231c;
+}
+
+.dark .midnight {
+  --mn-paper: #0c0d10;
+  --mn-surface: #17181c;
+  --mn-quiet: #1f2126;
+  --mn-line: #2a2c33;
+  --mn-ink: #f4f5f7;
+  --mn-on-ink: #0f1116;
+  --mn-body: #a5aab5;
+  --mn-accent: #5fd3c0;
+  --mn-amber: #f4c55f;
+  --mn-nav: #1b1d22;
+  --mn-grid: #17191d;
+  --mn-glow: #53555e;
+  --mn-dots: #2c2f37;
+
+  --mn-zone: #000000;
+  --mn-z-card: #15161a;
+  --mn-z-line: #26282e;
+  --mn-z-edge: #1d1f24;
+  --mn-z-glow: #25262b;
+
+  --mn-float: #1c1e23;
+  --mn-float-line: #383b44;
+  --mn-win: #141414;
+  --mn-win-bar: #1d1e22;
+  --mn-win-line: #2a2c33;
+  --mn-win-dot: #43464f;
+  --mn-best: #f4f5f7;
+  --mn-best-ink: #0f1116;
+  --mn-best-body: #5d6470;
+  --mn-best-line: #d5dae2;
+  --mn-key-line: #5a5d68;
+
+  --mn-sh-1: rgb(0 0 0 / 40%);
+  --mn-sh-2: rgb(0 0 0 / 60%);
+  --mn-sh-3: rgb(0 0 0 / 80%);
+  --mn-win-sh: rgb(0 0 0 / 60%);
+
+  --mn-sky-1: #05060f;
+  --mn-sky-2: #141a3c;
+  --mn-sky-3: #34396b;
+  --mn-sun: #e9ecf7;
+  --mn-halo: rgb(198 208 255 / 25%);
+  --mn-star: rgb(255 255 255 / 70%);
+  --mn-hill-1: #1c2148;
+  --mn-hill-2: #151938;
+  --mn-hill-3: #10132b;
+  --mn-hill-3b: #0a0c1d;
+  --mn-hill-4: #07080f;
+  --mn-hill-4b: #030409;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.midnight) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Halftone dots. Each half hugs its own side, so the middle stays clear on wide screens. */
+@utility mn-dots {
+  background-color: var(--mn-dots);
+  mask-image: url("/landing/dots-phone.svg");
+  mask-repeat: no-repeat;
+
+  @media (width >= 48rem) {
+    mask-image: url("/landing/dots-tablet.svg");
+  }
+  @media (width >= 80rem) {
+    mask-image: url("/landing/dots-desktop.svg");
+  }
+}
+
+/* Squared paper that fades out on every side */
+@utility mn-grid {
+  background-image:
+    linear-gradient(to right, var(--mn-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--mn-grid) 1px, transparent 1px);
+  background-position: top center;
+  background-size: 24px 24px;
+  mask-image:
+    linear-gradient(
+      to bottom,
+      transparent,
+      #000 260px,
+      #000 calc(100% - 260px),
+      transparent
+    ),
+    linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  mask-composite: intersect;
+}
+
+@utility mn-sky {
+  background-image: linear-gradient(
+    var(--mn-sky-1),
+    var(--mn-sky-2) 46%,
+    var(--mn-sky-3) 72%
+  );
+}
+
+@utility mn-stars {
+  background-color: var(--mn-star);
+  mask-image: url("/landing/stars.svg");
+  mask-position: top center;
+  mask-size: 900px auto;
+  mask-repeat: repeat-x;
+
+  @media (width >= 48rem) {
+    mask-size: 1440px auto;
+  }
+}
+
+/* Keyboard key with a thick bottom edge */
+@utility mn-key {
+  background-image: linear-gradient(var(--mn-key-a), var(--mn-key-b));
+  box-shadow: 0 6px 0 var(--mn-key-side);
+}

@@ -4,7 +4,8 @@ import { alias } from "drizzle-orm/pg-core";
 import type { db } from "@/drizzle";
 import { creditGrants, creditLedger } from "@/drizzle/schema";
 import { addMonths, currentPeriod } from "@/lib/billing-period";
-import { PLAN_CREDITS, type UserPlan } from "@/lib/plans";
+import { PLAN_CREDITS } from "@/lib/plan-credits";
+import type { UserPlan } from "@/lib/plans";
 
 // Credits move in three steps, all grouped by one request id:
 // reserve before the model call, then release the reserve and settle the real cost.
