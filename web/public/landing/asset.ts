@@ -40,12 +40,6 @@ import editorTemplatesLight from "./editor/templates-light.webp";
 import editorTemplatesDark from "./editor/templates-dark.webp";
 import editorTemplatesPhoneLight from "./editor/templates-phone-light.webp";
 import editorTemplatesPhoneDark from "./editor/templates-phone-dark.webp";
-import deckDesktopLight from "./deck/desktop-light.webp";
-import deckDesktopDark from "./deck/desktop-dark.webp";
-import deckTabletLight from "./deck/tablet-light.webp";
-import deckTabletDark from "./deck/tablet-dark.webp";
-import deckPhoneLight from "./deck/phone-light.webp";
-import deckPhoneDark from "./deck/phone-dark.webp";
 import metaIcon from "./models/meta.webp";
 import openaiIcon from "./models/openai.webp";
 import anthropicIcon from "./models/anthropic.webp";
@@ -101,13 +95,6 @@ export const EDITOR_IMAGES = {
     desktop: { light: editorTemplatesLight, dark: editorTemplatesDark },
     phone: { light: editorTemplatesPhoneLight, dark: editorTemplatesPhoneDark },
   },
-};
-
-// 3D slide deck, one render per screen size
-export const DECK_IMAGES = {
-  desktop: { light: deckDesktopLight, dark: deckDesktopDark },
-  tablet: { light: deckTabletLight, dark: deckTabletDark },
-  phone: { light: deckPhoneLight, dark: deckPhoneDark },
 };
 
 // 3D model maker icons

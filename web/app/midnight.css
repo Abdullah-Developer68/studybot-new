@@ -101,6 +101,15 @@
   --mn-key-b: #1c1d22;
   --mn-key-line: #1c1d22;
 
+  /* Deck of cards, from the top edge down */
+  --mn-deck-a: #363c4a;
+  --mn-deck-b: #2c313c;
+  --mn-deck-c: #171b22;
+  --mn-deck-d: #08090b;
+  --mn-deck-side: #1b1f27;
+  --mn-deck-text: #a7aebd;
+  --mn-deck-glow: rgb(15 17 22 / 20%);
+
   --mn-sh-1: rgb(15 17 22 / 5%);
   --mn-sh-2: rgb(15 17 22 / 16%);
   --mn-sh-3: rgb(15 17 22 / 22%);
@@ -153,6 +162,13 @@
   --mn-best-body: #5d6470;
   --mn-best-line: #d5dae2;
   --mn-key-line: #5a5d68;
+
+  --mn-deck-a: #464d5c;
+  --mn-deck-b: #3a4150;
+  --mn-deck-c: #20242d;
+  --mn-deck-d: #0b0c10;
+  --mn-deck-side: #2c313c;
+  --mn-deck-glow: rgb(0 0 0 / 50%);
 
   --mn-sh-1: rgb(0 0 0 / 40%);
   --mn-sh-2: rgb(0 0 0 / 60%);
@@ -236,4 +252,210 @@
 @utility mn-key {
   background-image: linear-gradient(var(--mn-key-a), var(--mn-key-b));
   box-shadow: 0 6px 0 var(--mn-key-side);
+}
+
+/* Deck of cards in the "mountain of docs" section.
+   --u is one design pixel. The numbers are a 3D camera written as CSS:
+   --eye is its distance, --cam-* its vanishing point, --tilt-* its angle,
+   --x/y/z the corner of card 1 and --dx/dy/dz the step to the next card. */
+@utility mn-deck {
+  --u: calc(100cqw / 390);
+  --eye: 1247.1;
+  --cam-x: 254.03;
+  --cam-y: 282.91;
+  --tilt-x: -17.683deg;
+  --tilt-y: 11.829deg;
+  --x: -225.41;
+  --y: 62.7;
+  --z: 66.12;
+  --dx: 6.757;
+  --dy: -20.409;
+  --dz: -64.016;
+  --card-w: 343.4;
+  --card-h: 200;
+  --answer-rise: 184.6;
+  --rise: 1;
+  /* A small wave runs from the last card to card 8, then fades */
+  --wave-at: calc(27 - 20 * min(1, var(--rise) / 0.6));
+  --wave-size: calc(24 * min(1, (1 - var(--rise)) * 3));
+
+  position: relative;
+  height: calc(492 * var(--u));
+  /* Cut the cards at the bottom edge only */
+  clip-path: inset(-100px -100vw 0);
+
+  @media (width >= 48rem) {
+    --u: 1px;
+    --eye: 1309.9;
+    --cam-x: 605;
+    --cam-y: 230.62;
+    --tilt-x: -10.06deg;
+    --tilt-y: 21.212deg;
+    --x: -526.92;
+    --y: 96.32;
+    --z: 88.28;
+    --dx: 27.181;
+    --dy: -12.948;
+    --dz: -72.991;
+    --card-w: 379.4;
+    --card-h: 300;
+    --answer-rise: 203.9;
+    height: 572px;
+  }
+  @media (width >= 80rem) {
+    --eye: 1691.2;
+    --cam-x: 915.38;
+    --cam-y: 268.76;
+    --tilt-x: -8.065deg;
+    --tilt-y: 20.146deg;
+    --x: -771.85;
+    --y: 78.95;
+    --z: 90.29;
+    --dx: 56.221;
+    --dy: -11.745;
+    --dz: -82.894;
+    --card-w: 421.2;
+    --card-h: 370;
+    --answer-rise: 226.4;
+    height: 662px;
+  }
+}
+
+/* Puts card number --i at its place in the 3D row */
+@utility mn-deck-slot {
+  position: absolute;
+  top: calc(var(--cam-y) * var(--u));
+  left: calc(var(--cam-x) * var(--u));
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  transform: perspective(calc(var(--eye) * var(--u)))
+    translate3d(
+      calc((var(--x) + var(--i) * var(--dx)) * var(--u)),
+      calc((var(--y) + var(--i) * var(--dy)) * var(--u)),
+      calc((var(--z) + var(--i) * var(--dz)) * var(--u))
+    )
+    rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+}
+
+/* One card. It only ever moves up and down inside its slot. */
+@utility mn-deck-card {
+  --wave: calc(
+    var(--wave-size) *
+      max(0, 1 - max(var(--wave-at) - var(--i), var(--i) - var(--wave-at)) / 3)
+  );
+
+  position: absolute;
+  width: calc(var(--card-w) * var(--u));
+  height: calc((var(--card-h) + var(--i) * 32) * var(--u));
+  border: calc(1.6 * var(--u)) solid transparent;
+  border-radius: calc(17 * var(--u));
+  background:
+    linear-gradient(
+        176deg,
+        var(--mn-deck-a),
+        var(--mn-deck-b) calc(50 * var(--u)),
+        var(--mn-deck-c) calc(160 * var(--u)),
+        var(--mn-deck-d) calc(310 * var(--u))
+      )
+      padding-box,
+    linear-gradient(
+        rgb(222 230 255 / 42%),
+        rgb(222 230 255 / 14%) calc(72 * var(--u)),
+        rgb(222 230 255 / 5%) calc(290 * var(--u))
+      )
+      border-box,
+    linear-gradient(var(--mn-deck-d), var(--mn-deck-d)) border-box;
+  box-shadow:
+    calc(-2 * var(--u)) calc(1 * var(--u)) 0 var(--mn-deck-side),
+    calc(16 * var(--u)) calc(10 * var(--u)) calc(26 * var(--u))
+      calc(-8 * var(--u)) rgb(0 0 0 / 55%);
+  color: var(--mn-deck-text);
+  transform: translateY(calc((var(--lift, 0) + var(--wave)) * -1 * var(--u)));
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The white card. It fades to black at the foot like the others. */
+@utility mn-deck-answer {
+  --wave: calc(var(--rise) * var(--answer-rise));
+
+  height: calc((var(--card-h) + 450) * var(--u));
+  background: linear-gradient(
+      #fff calc(246 * var(--u)),
+      #e6e9ef calc(284 * var(--u)),
+      #a4aab7 calc(332 * var(--u)),
+      #545a67 calc(384 * var(--u)),
+      #22262e calc(442 * var(--u)),
+      #08090b calc(520 * var(--u))
+    )
+    border-box;
+  box-shadow:
+    0 calc(18 * var(--u)) calc(44 * var(--u)) var(--mn-deck-glow),
+    calc(16 * var(--u)) calc(10 * var(--u)) calc(26 * var(--u))
+      calc(-8 * var(--u)) rgb(0 0 0 / 45%);
+  color: #4a505c;
+
+  & .mn-deck-text {
+    font-size: calc(25 * var(--u));
+  }
+}
+
+@utility mn-deck-number {
+  position: absolute;
+  top: calc(16 * var(--u));
+  right: calc(16 * var(--u));
+  font-size: calc(18 * var(--u));
+  line-height: 1.3;
+  font-weight: 500;
+
+  @media (width >= 48rem) and (width < 80rem) {
+    right: 8px;
+    font-size: 13px;
+  }
+}
+
+@utility mn-deck-text {
+  position: absolute;
+  top: calc(36 * var(--u));
+  left: calc(28 * var(--u));
+  font-size: calc(21 * var(--u));
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+@utility mn-deck-title {
+  display: block;
+  margin-bottom: calc(4 * var(--u));
+  font-size: calc(46 * var(--u));
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+
+  .mn-deck-answer & {
+    margin-top: calc(10 * var(--u));
+    font-size: calc(64 * var(--u));
+    color: #0f1116;
+  }
+}
+
+/* Highlighter that runs over the page number as the card arrives */
+@utility mn-deck-mark {
+  margin-inline: -0.06em -0.12em;
+  padding-inline: 0.16em;
+  border-radius: 0.2em;
+  background: linear-gradient(#ffd76a, #ffd76a) no-repeat;
+  background-size: calc(100% * clamp(0, (var(--rise) - 0.72) * 4, 1)) 100%;
+  font-weight: 600;
+  color: #0f1116;
+}
+
+@utility mn-deck-pointer {
+  opacity: clamp(0, (var(--rise) - 0.75) * 5, 1);
+  transition: opacity 300ms;
+  pointer-events: none;
 }
