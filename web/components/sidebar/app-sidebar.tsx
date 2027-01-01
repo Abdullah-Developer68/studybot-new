@@ -59,10 +59,11 @@ const modes = [
   { value: "templates", label: "Templates", Icon: FilesIcon },
 ] as const;
 
-// Responsive sidebar:
-// - Desktop: full column that collapses to an icon rail
-// - Tablet: icon rail, full sidebar opens in a sheet
-// - Phone: hidden, opens in a sheet from the header
+const fadeIn =
+  "lg:transition-[opacity,visibility] lg:delay-75 lg:duration-175 lg:motion-reduce:transition-none";
+const fadeOut =
+  "lg:pointer-events-none lg:invisible lg:opacity-0 lg:transition-[opacity,visibility] lg:duration-100 lg:motion-reduce:transition-none";
+
 export function AppSidebar() {
   const collapsed = useIsSidebarCollapsed();
   const sheetOpen = useIsSheetOpen();
@@ -73,16 +74,28 @@ export function AppSidebar() {
       <aside
         aria-label="Sidebar"
         className={cn(
-          "hidden w-[272px] shrink-0 lg:flex",
-          collapsed && "lg:hidden",
+          "relative hidden w-[60px] shrink-0 overflow-clip transition-[width] duration-250 ease-in-out motion-reduce:transition-none sm:block",
+          !collapsed && "lg:w-[272px]",
         )}
       >
-        <SidebarPanel />
+        <StudyBotMark className="absolute top-[17px] left-[17px]" />
+        <div
+          className={cn(
+            "absolute inset-y-0 left-0 hidden w-[272px] lg:block",
+            collapsed ? fadeOut : fadeIn,
+          )}
+        >
+          <SidebarPanel />
+        </div>
+        <div
+          className={cn(
+            "absolute inset-y-0 left-0 w-[60px]",
+            collapsed ? fadeIn : fadeOut,
+          )}
+        >
+          <SidebarRail />
+        </div>
       </aside>
-
-      <SidebarRail
-        className={cn("hidden sm:flex", !collapsed && "lg:hidden")}
-      />
 
       <Sheet
         open={sheetOpen}
@@ -104,15 +117,14 @@ export function AppSidebar() {
   );
 }
 
-// Full sidebar content shared by the desktop column and the sheet
 function SidebarPanel({ inSheet = false }: { inSheet?: boolean }) {
   const [attachScroll, scrollbar] = useScrollbar<HTMLDivElement>();
 
   return (
     <div className="relative flex h-full w-full min-w-0 flex-col gap-3 p-3">
-      <div className="flex h-9 items-center justify-between pr-0.5 pl-1.5">
+      <div className="flex h-9 items-center justify-between pr-0.5 pl-[5px]">
         <div className="flex items-center gap-[9px]">
-          <StudyBotMark />
+          {inSheet ? <StudyBotMark /> : <span className="size-[26px]" />}
           <span className="text-base font-semibold tracking-[-0.02em]">
             StudyBot
           </span>
@@ -173,7 +185,6 @@ function SheetHeaderActions() {
   );
 }
 
-// New chat is the /chat page; the sheet closes after navigating
 function NewChatButton() {
   const { sheetClosed } = useUIActions();
   const { newChatStarted } = useConversationActions();
@@ -196,7 +207,6 @@ function NewChatButton() {
 function useModeToggle() {
   const mode = useSidebarMode();
   const { sidebarModeChanged } = useUIActions();
-  // Radix sends "" when clicking the active item; ignore it to keep one mode selected
   const onValueChange = (value: string) => {
     if (value) sidebarModeChanged(value as SidebarMode);
   };
@@ -264,7 +274,6 @@ function AccountButton({ inSheet }: { inSheet: boolean }) {
   );
 }
 
-// Same height as the account button, so nothing moves when the session loads
 function AccountSkeleton() {
   return (
     <div aria-hidden className="flex items-center gap-2.5 p-2">
@@ -277,8 +286,7 @@ function AccountSkeleton() {
   );
 }
 
-// Collapsed icon rail (60px wide)
-function SidebarRail({ className }: { className?: string }) {
+function SidebarRail() {
   const name = useUserName();
   const initials = useUserInitials();
   const plan = usePlanLabel();
@@ -286,14 +294,8 @@ function SidebarRail({ className }: { className?: string }) {
   const modeToggle = useModeToggle();
 
   return (
-    <aside
-      aria-label="Sidebar"
-      className={cn(
-        "w-[60px] shrink-0 flex-col items-center gap-1.5 py-3",
-        className,
-      )}
-    >
-      <StudyBotMark className="mb-1 size-7 rounded-md" />
+    <div className="flex h-full flex-col items-center gap-1.5 py-3">
+      <span className="h-9 shrink-0" />
       <RailButton label="Expand sidebar">
         <PanelLeftIcon />
       </RailButton>
@@ -365,11 +367,10 @@ function SidebarRail({ className }: { className?: string }) {
           className="size-8 animate-pulse rounded-full bg-muted"
         />
       )}
-    </aside>
+    </div>
   );
 }
 
-// Icon button in the rail; clicking opens the full sidebar
 function RailButton({
   label,
   children,
