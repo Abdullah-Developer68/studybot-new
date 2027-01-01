@@ -1,7 +1,6 @@
 import { ClockIcon, FlaskConicalIcon } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { COMING_SOON } from "@/components/landing/data";
 import { SectionLead } from "@/components/landing/shared/section-heading";
 import { StartFree } from "@/components/landing/shared/start-free";
 import { PLAN_CREDITS } from "@/lib/plan-credits";
@@ -56,8 +55,6 @@ const cards: {
 ];
 
 export function Hero() {
-  const hasSoonFeatures = Object.values(COMING_SOON).some(Boolean);
-
   return (
     <section className="relative h-[871px] overflow-x-clip pt-[250px] md:h-[960px] md:pt-[300px] xl:h-[900px] xl:pt-[262px]">
       {/* Dots at the sides, light in the middle */}
@@ -114,12 +111,6 @@ export function Hero() {
           <StartFree />
           <p className="text-sm leading-[1.45] text-balance text-mn-body">
             {PLAN_CREDITS.free.monthly} free credits every month
-            {hasSoonFeatures && (
-              <>
-                <br />
-                Study chat is open now. The rest is coming soon.
-              </>
-            )}
           </p>
         </div>
       </div>

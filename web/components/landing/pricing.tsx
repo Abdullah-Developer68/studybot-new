@@ -2,7 +2,7 @@
 
 import { CheckIcon } from "lucide-react";
 import { RadioGroup } from "radix-ui";
-import { COMING_SOON, PLANS } from "@/components/landing/data";
+import { PLANS } from "@/components/landing/data";
 import {
   HandNote,
   SectionHeading,
@@ -126,27 +126,14 @@ export function Pricing() {
                   ))}
                 </ul>
 
-                {/* Paid plans open once checkout is ready */}
-                {isFree || !COMING_SOON.paidPlans ? (
-                  <StartFree
-                    className={cn(
-                      "mt-auto h-[50px] w-full",
-                      isBest &&
-                        "bg-mn-best-ink text-mn-best hover:bg-mn-best-ink/85",
-                    )}
-                  />
-                ) : (
-                  <p
-                    className={cn(
-                      "mt-auto flex h-[50px] items-center justify-center rounded-full border text-base font-semibold tracking-[-0.01em]",
-                      isBest
-                        ? "border-mn-best-line text-mn-best-body"
-                        : "border-mn-line text-mn-body",
-                    )}
-                  >
-                    Coming soon
-                  </p>
-                )}
+                <StartFree
+                  label={isFree ? undefined : `Get ${plan.name}`}
+                  className={cn(
+                    "mt-auto h-[50px] w-full",
+                    isBest &&
+                      "bg-mn-best-ink text-mn-best hover:bg-mn-best-ink/85",
+                  )}
+                />
               </div>
             </li>
           );

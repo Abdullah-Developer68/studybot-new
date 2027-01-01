@@ -9,7 +9,6 @@ import {
   SectionLead,
   SectionTitle,
 } from "@/components/landing/shared/section-heading";
-import { SoonTag } from "@/components/landing/shared/soon-tag";
 import { ThemePicture } from "@/components/landing/shared/theme-picture";
 import { cn } from "@/lib/utils";
 import { EDITOR_IMAGES } from "@/public/landing/asset";
@@ -39,7 +38,6 @@ export function EditorShowcase() {
           Start from a template, watch the word count, and export to Word or
           PDF.
         </SectionLead>
-        <SoonTag feature="writing" />
       </SectionHeading>
 
       <Tabs.Root

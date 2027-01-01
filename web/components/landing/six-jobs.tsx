@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { JOBS } from "@/components/landing/data";
 import { MacWindow } from "@/components/landing/shared/mac-window";
 import { SectionTitle } from "@/components/landing/shared/section-heading";
-import { SoonTag } from "@/components/landing/shared/soon-tag";
 import { ThemePicture } from "@/components/landing/shared/theme-picture";
 import { Wallpaper } from "@/components/landing/shared/wallpaper";
 import { cn } from "@/lib/utils";
@@ -129,12 +128,11 @@ export function SixJobs() {
                     <span className="flex flex-col gap-[3px]">
                       <span
                         className={cn(
-                          "flex flex-wrap items-center gap-2 text-base leading-[1.45] font-medium tracking-[-0.01em] text-mn-z-body transition-colors group-hover:text-mn-z-ink",
+                          "text-base leading-[1.45] font-medium tracking-[-0.01em] text-mn-z-body transition-colors group-hover:text-mn-z-ink",
                           isActive && "font-semibold text-mn-z-ink",
                         )}
                       >
                         {job.name}
-                        <SoonTag feature={job.soon} tone="zone" />
                       </span>
                       {isActive && (
                         <span className="max-w-[270px] text-sm leading-[1.45] text-mn-z-body">

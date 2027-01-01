@@ -11,23 +11,9 @@ import type {
   ComparedApp,
   EditorTab,
   JobId,
-  LandingFeature,
   WallpaperName,
 } from "@/types/landing";
 import type { PlanTier } from "@/types/plan";
-
-// Features that are not live yet. Set one to false when it ships and every
-// "Coming soon" label for it goes away.
-export const COMING_SOON: Record<LandingFeature, boolean> = {
-  files: true,
-  quizzes: true,
-  writing: true,
-  templates: true,
-  score: true,
-  skills: true,
-  export: true,
-  paidPlans: true,
-};
 
 export const NAV_LINKS = [
   { label: "Study chat", href: "#job-chat" },
@@ -46,7 +32,6 @@ type Job = {
   Icon?: LucideIcon;
   iconClassName: string;
   wallpaper: WallpaperName;
-  soon?: LandingFeature;
 };
 
 export const JOBS: Job[] = [
@@ -69,7 +54,6 @@ export const JOBS: Job[] = [
     Icon: ListChecksIcon,
     iconClassName: "from-[#45c9d8] to-[#137c98]",
     wallpaper: "teal",
-    soon: "quizzes",
   },
   {
     id: "writing",
@@ -80,7 +64,6 @@ export const JOBS: Job[] = [
     Icon: PencilLineIcon,
     iconClassName: "from-[#ff7288] to-[#c91f43]",
     wallpaper: "crimson",
-    soon: "writing",
   },
   {
     id: "templates",
@@ -91,7 +74,6 @@ export const JOBS: Job[] = [
     Icon: LayoutTemplateIcon,
     iconClassName: "from-[#5ec7a0] to-[#1d7759]",
     wallpaper: "forest",
-    soon: "templates",
   },
   {
     id: "score",
@@ -102,7 +84,6 @@ export const JOBS: Job[] = [
     Icon: ScanTextIcon,
     iconClassName: "from-[#ffc45c] to-[#d9820f]",
     wallpaper: "amber",
-    soon: "score",
   },
   {
     id: "skills",
@@ -112,7 +93,6 @@ export const JOBS: Job[] = [
     alt: "The skills menu opened by typing a slash in the chat box",
     iconClassName: "from-[#6b707d] to-[#2c2f37]",
     wallpaper: "forest",
-    soon: "skills",
   },
 ];
 
@@ -137,17 +117,14 @@ export const EDITOR_TABS: { id: EditorTab; label: string; alt: string }[] = [
 export const SMALL_THINGS: {
   title: string;
   text: string;
-  soon?: LandingFeature;
 }[] = [
   {
     title: "Details filled in",
     text: "Templates add your name, course and date for you.",
-    soon: "templates",
   },
   {
     title: "Word or PDF",
     text: "Export as often as you like, on every plan.",
-    soon: "export",
   },
   {
     title: "Light and dark",
@@ -156,7 +133,6 @@ export const SMALL_THINGS: {
   {
     title: "Credits carry over",
     text: "One to three months, on paid plans.",
-    soon: "paidPlans",
   },
 ];
 
@@ -177,12 +153,10 @@ export const COMPARED_APPS: {
 export const COMPARISON: ({
   label: string;
   studyBot: string;
-  soon?: LandingFeature;
 } & Record<ComparedApp, string>)[] = [
   {
     label: "Works from",
     studyBot: "Slides, notes and readings",
-    soon: "files",
     chatApp: "Files you attach",
     quizApp: "Cards you type in",
     wordProcessor: "What you type",
@@ -190,7 +164,6 @@ export const COMPARISON: ({
   {
     label: "Shows its source",
     studyBot: "Names the slides it used",
-    soon: "files",
     chatApp: "If you ask for it",
     quizApp: "No",
     wordProcessor: "You add them",
@@ -198,7 +171,6 @@ export const COMPARISON: ({
   {
     label: "Quizzes",
     studyBot: "Marked as you answer",
-    soon: "quizzes",
     chatApp: "You ask each time",
     quizApp: "Yes",
     wordProcessor: "No",
@@ -206,7 +178,6 @@ export const COMPARISON: ({
   {
     label: "Writing",
     studyBot: "An editor with templates",
-    soon: "writing",
     chatApp: "You copy it across",
     quizApp: "No",
     wordProcessor: "Yes",
@@ -302,21 +273,18 @@ export const QUESTIONS: {
   id: string;
   question: string;
   answer: string;
-  soon?: LandingFeature;
 }[] = [
   {
     id: "files",
     question: "Which files can I add?",
     answer:
       "PDF, Word, PowerPoint, Excel and images. Add several to one chat and ask across all of them.",
-    soon: "files",
   },
   {
     id: "template",
     question: "Can I use my department’s template?",
     answer:
       "Yes. Upload it as a Word, PDF or Markdown file, then mark the parts StudyBot should fill in.",
-    soon: "templates",
   },
   {
     id: "rollover",
@@ -328,7 +296,6 @@ export const QUESTIONS: {
     question: "What does the AI score mean?",
     answer:
       "It is an estimate of how much of your text reads like AI wrote it. It is not proof either way, so use it to find sentences worth rewriting in your own words.",
-    soon: "score",
   },
   {
     id: "mistakes",

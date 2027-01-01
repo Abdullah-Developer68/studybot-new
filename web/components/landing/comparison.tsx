@@ -6,7 +6,6 @@ import {
   SectionLead,
   SectionTitle,
 } from "@/components/landing/shared/section-heading";
-import { SoonTag } from "@/components/landing/shared/soon-tag";
 import { cn } from "@/lib/utils";
 import {
   useComparedApp,
@@ -97,14 +96,7 @@ export function Comparison() {
                   {row.label}
                 </th>
                 <td className="border-t border-[#dde2ea] bg-white px-3.5 py-2.5 font-semibold tracking-[-0.01em] text-[#0f1116] group-last:rounded-b-[18px] md:px-4 md:group-last:rounded-b-[20px] xl:px-6 xl:group-last:rounded-b-3xl">
-                  <span className="flex flex-col items-start gap-1">
-                    {row.studyBot}
-                    {/* This column stays white in dark mode, so the label does too */}
-                    <SoonTag
-                      feature={row.soon}
-                      className="bg-[#8a5a00]/10 text-[#8a5a00]"
-                    />
-                  </span>
+                  {row.studyBot}
                 </td>
                 {COMPARED_APPS.map((app) => (
                   <td

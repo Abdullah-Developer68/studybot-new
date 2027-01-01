@@ -7,12 +7,11 @@ import {
   SectionLead,
   SectionTitle,
 } from "@/components/landing/shared/section-heading";
-import { SoonTag } from "@/components/landing/shared/soon-tag";
 import { ThemePicture } from "@/components/landing/shared/theme-picture";
 import { Wallpaper } from "@/components/landing/shared/wallpaper";
 import { cn } from "@/lib/utils";
 import { ASK_IMAGES } from "@/public/landing/asset";
-import type { LandingFeature, WallpaperName } from "@/types/landing";
+import type { WallpaperName } from "@/types/landing";
 
 const examples: {
   id: string;
@@ -20,7 +19,6 @@ const examples: {
   keyIcon: ReactNode;
   step: string;
   text: string;
-  soon: LandingFeature;
   wallpaper: WallpaperName;
   windowTitle: string;
   image: keyof typeof ASK_IMAGES;
@@ -32,7 +30,6 @@ const examples: {
     keyIcon: <PlusIcon className="size-6" />,
     step: "Add the file, then ask",
     text: "Ten questions, marked as you answer. Get one wrong and you see why before you move on.",
-    soon: "quizzes",
     wallpaper: "teal",
     windowTitle: "Quiz",
     image: "quiz",
@@ -44,7 +41,6 @@ const examples: {
     keyIcon: <ScanTextIcon className="size-6" />,
     step: "Press Scan in the editor",
     text: "Flagged sentences are marked on the page, so you can put them in your own words.",
-    soon: "score",
     wallpaper: "crimson",
     windowTitle: "HIST 102 assignment",
     image: "score",
@@ -56,7 +52,6 @@ const examples: {
     keyIcon: "/",
     step: "Type a slash, pick a skill",
     text: "Save the instructions you use most, give them a name, and run them in any chat.",
-    soon: "skills",
     wallpaper: "forest",
     windowTitle: "Skills",
     image: "skills",
@@ -150,7 +145,6 @@ export function AskExamples() {
                 <p className="text-base leading-[1.5] tracking-normal text-mn-body">
                   {example.text}
                 </p>
-                <SoonTag feature={example.soon} />
               </div>
 
               <div className="relative h-[372px] w-full shrink-0 overflow-hidden rounded-[22px] shadow-mn-picture md:h-[382px] md:w-[366px] md:rounded-3xl xl:h-[480px] xl:w-[620px] xl:rounded-[28px]">

@@ -2,8 +2,14 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// Main call to action
-export function StartFree({ className }: { className?: string }) {
+// Main call to action. Every button leads to sign up, paid plans only change the label.
+export function StartFree({
+  label = "Start free",
+  className,
+}: {
+  label?: string;
+  className?: string;
+}) {
   return (
     <Button
       asChild
@@ -12,7 +18,7 @@ export function StartFree({ className }: { className?: string }) {
         className,
       )}
     >
-      <Link href="/sign-up">Start free</Link>
+      <Link href="/sign-up">{label}</Link>
     </Button>
   );
 }

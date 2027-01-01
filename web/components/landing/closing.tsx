@@ -1,13 +1,7 @@
-import { COMING_SOON } from "@/components/landing/data";
 import { SectionTitle } from "@/components/landing/shared/section-heading";
 import { StartFree } from "@/components/landing/shared/start-free";
 
-const steps = [
-  // Files cannot be added yet, but pasted notes work
-  COMING_SOON.files ? "Paste your notes" : "Add a file",
-  "Ask what lost you",
-  "Get on with your week",
-];
+const steps = ["Add a file", "Ask what lost you", "Get on with your week"];
 
 export function Closing() {
   return (
